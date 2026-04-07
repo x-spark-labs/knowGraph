@@ -1,0 +1,18 @@
+NAME
+grep - search for patterns in files
+
+DESCRIPTION
+Search for patterns in files using regular expressions.
+
+SYNOPSIS
+grep [OPTION]... PATTERNS [FILE]...
+
+OPTIONS
+  --ignore-case
+      Ignore case distinctions
+  --recursive
+      Read all files under each directory recursively
+
+EXAMPLES
+  grep "root" /etc/passwd
+  grep -R "TODO" .

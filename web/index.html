@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>knowGraph Explorer</title>
+  <style>
+    :root {
+      --bg: #E7FAFB;
+      --panel: rgba(255, 255, 255, 0.94);
+      --ink: #1A1B1D;
+      --accent: #0A6190;
+      --line: #E2E3E5;
+      --graph: #FFFFFF;
+      --button-bg: #ffffff;
+      --button-border: #E2E3E5;
+      --button-text: #0A6190;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      background:
+        radial-gradient(circle at top left, rgba(143, 227, 232, 0.32), transparent 32%),
+        radial-gradient(circle at bottom right, rgba(215, 229, 241, 0.55), transparent 36%),
+        var(--bg);
+    }
+    .layout {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+    }
+    .sidebar, .main { padding: 24px; }
+    .sidebar {
+      background: rgba(255, 255, 255, 0.40);
+      border-right: 1px solid var(--line);
+      backdrop-filter: blur(10px);
+    }
+    .brand {
+      display: grid;
+      gap: 0;
+      margin-bottom: 28px;
+      justify-items: center;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 36px;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      width: 100%;
+      text-align: center;
+    }
+    .brand-copy {
+      display: grid;
+      gap: 14px;
+      width: 100%;
+    }
+    .brand-intro {
+      max-width: 26ch;
+      line-height: 1.65;
+      margin: 0;
+      justify-self: start;
+      text-align: left;
+    }
+    .lang-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+      padding: 0;
+      border-radius: 12px;
+      background: var(--button-bg);
+      border: 1px solid var(--line);
+    }
+    .lang-select-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .select-caret {
+      position: absolute;
+      right: 10px;
+      pointer-events: none;
+      color: var(--button-text);
+      font-size: 12px;
+    }
+    .lang-picker select {
+      border: 0;
+      background: transparent;
+      color: var(--button-text);
+      padding: 6px 28px 6px 10px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      outline: none;
+    }
+    .lang-picker select:hover {
+      color: var(--button-text);
+    }
+    .lang-picker select:focus {
+      color: var(--button-text);
+    }
+    .subtitle, .muted { color: #5E636A; }
+    .status-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 0 0 18px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-size: 13px;
+      background: white;
+      color: var(--button-text);
+      border: 1px solid var(--button-border);
+    }
+    #neo4j-badge {
+      background: white;
+      border-color: var(--button-border);
+      color: var(--button-text);
+    }
+    .command-list {
+      display: grid;
+      gap: 10px;
+      justify-items: center;
+    }
+    .command-card {
+      display: grid;
+      gap: 12px;
+      padding: 14px;
+      width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.85);
+      box-shadow: 0 10px 22px rgba(27,47,57,.04);
+      justify-items: center;
+    }
+    .command-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+    .command-summary-label {
+      font-size: 12px;
+      color: #5E636A;
+    }
+    .command-summary-value {
+      min-width: 44px;
+      text-align: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: white;
+      border: 1px solid var(--line);
+      color: var(--button-text);
+      font-weight: 700;
+    }
+    .command-select-wrap,
+    .command-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+    .command-select,
+    .command-search-input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: white;
+      color: var(--ink);
+      padding: 10px 12px;
+      font: inherit;
+      outline: none;
+    }
+    .command-select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 34px;
+      cursor: pointer;
+    }
+    .command-select-wrap .select-caret {
+      color: var(--button-text);
+    }
+    .command-search {
+      display: grid;
+      gap: 8px;
+      width: 100%;
+    }
+    .command-search-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      width: 100%;
+    }
+    .command-search-input::placeholder {
+      color: #818790;
+    }
+    .command-search-button {
+      border: 1px solid var(--button-border);
+      background: white;
+      color: var(--button-text);
+      border-radius: 12px;
+      padding: 10px 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .command-search-button:hover {
+      border-color: var(--accent);
+    }
+    .search-feedback {
+      min-height: 20px;
+      font-size: 13px;
+      color: #5E636A;
+      width: 100%;
+      text-align: center;
+    }
+    .search-feedback.error {
+      color: #D43300;
+    }
+    .search-feedback.success {
+      color: #0A6190;
+    }
+    .main {
+      display: grid;
+      gap: 18px;
+      align-content: start;
+    }
+    .hero, .panel {
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 20px;
+      background: var(--panel);
+      box-shadow: 0 12px 28px rgba(27,47,57,.06);
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 18px;
+    }
+    .hero code {
+      font-size: 30px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hero-actions button,
+    .toolbar button {
+      border: 1px solid var(--button-border);
+      background: white;
+      color: var(--button-text);
+      border-radius: 12px;
+      padding: 9px 12px;
+      cursor: pointer;
+      box-shadow: 0 6px 14px rgba(10, 97, 144, 0.08);
+    }
+    .hero-actions button:hover,
+    .toolbar button:hover {
+      background: rgba(255,255,255,.96);
+      border-color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 18px;
+    }
+    .stack {
+      display: grid;
+      gap: 18px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      padding: 7px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.9);
+      font-size: 13px;
+    }
+    .graph-wrap {
+      background: var(--graph);
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      padding: 12px;
+      min-height: 560px;
+      overflow: hidden;
+      position: relative;
+    }
+    .toolbar {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      gap: 8px;
+      z-index: 2;
+    }
+    .toolbar button {
+      border-radius: 12px;
+    }
+    svg {
+      width: 100%;
+      height: 540px;
+      display: block;
+      cursor: grab;
+    }
+    svg.dragging { cursor: grabbing; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: white;
+      border: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .list {
+      display: grid;
+      gap: 10px;
+    }
+    .item {
+      background: rgba(255,255,255,.9);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      line-height: 1.45;
+    }
+    .bilingual-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--accent);
+    }
+    .bilingual-sub {
+      color: #5E636A;
+      font-size: 14px;
+      margin-top: 6px;
+    }
+    @media (max-width: 960px) {
+      .layout, .grid { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      svg { height: 440px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-copy">
+          <h1>knowGraph</h1>
+          <p id="sidebar-subtitle" class="subtitle brand-intro"></p>
+        </div>
+      </div>
+      <div class="status-row">
+        <span id="neo4j-badge" class="badge"></span>
+        <div class="lang-picker badge">
+          <div class="lang-select-wrap">
+            <select id="lang-select" aria-label="Language">
+              <option value="zh">中文</option>
+              <option value="en">English</option>
+            </select>
+            <span class="select-caret">▾</span>
+          </div>
+        </div>
+      </div>
+      <div class="command-list">
+        <div class="command-card">
+          <div class="command-summary">
+            <div id="command-summary-label" class="command-summary-label"></div>
+            <div id="command-count" class="command-summary-value"></div>
+          </div>
+          <div class="command-select-wrap">
+            <select id="command-select" class="command-select" aria-label="Loaded commands"></select>
+            <span class="select-caret">▾</span>
+          </div>
+          <div class="command-search">
+            <div class="command-search-row">
+              <div class="command-search-wrap">
+                <input id="command-search-input" class="command-search-input" type="text" />
+              </div>
+              <button id="command-search-button" class="command-search-button" type="button"></button>
+            </div>
+            <div id="command-search-feedback" class="search-feedback"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <main class="main">
+      <section class="hero">
+        <div class="hero-top">
+          <div>
+            <div><code id="command-name">-</code></div>
+            <p id="command-description" class="subtitle"></p>
+          </div>
+          <div class="hero-actions">
+            <button id="sync-neo4j"></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2 id="graph-title"></h2>
+          <p id="graph-subtitle" class="subtitle"></p>
+          <div class="graph-wrap">
+            <div class="toolbar">
+              <button id="zoom-in">+</button>
+              <button id="zoom-out">-</button>
+              <button id="zoom-reset"></button>
+            </div>
+            <svg id="graph-svg" viewBox="0 0 960 540"></svg>
+          </div>
+          <div id="legend" class="legend"></div>
+        </div>
+        <div class="stack">
+          <div class="panel">
+            <h2 id="functions-title"></h2>
+            <div id="functions" class="pills"></div>
+          </div>
+          <div class="panel">
+            <h2 id="relations-title"></h2>
+            <div id="relations" class="list"></div>
+          </div>
+          <div class="panel">
+            <h2 id="node-detail-title"></h2>
+            <div id="node-detail" class="list"></div>
+          </div>
+          <div class="panel">
+            <h2 id="triples-title"></h2>
+            <div id="triples" class="list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const i18n = {
+      zh: {
+        sidebarSubtitle: "knowGraph 用知识图谱组织 Linux 常用命令语义、函数关系与依赖信息，使用示例和命令间关联关系，帮助理解命令能力。",
+        graphTitle: "知识图谱视图",
+        graphSubtitle: "支持拖拽、缩放、点击节点查看说明，节点展示命令、功能分类、函数调用和动态组合关系。",
+        functionsTitle: "函数与用途",
+        relationsTitle: "关系说明",
+        triplesTitle: "三元组摘录",
+        nodeDetailTitle: "节点详情",
+        zoomReset: "重置",
+        noDescription: "暂无描述",
+        noData: "暂无数据",
+        commandsLoaded: "已加载命令",
+        neo4jOn: "Neo4j: 已配置",
+        neo4jOff: "Neo4j: 未配置",
+        syncNeo4j: "打开 Neo4j",
+        syncSuccess: "已提交到 Neo4j",
+        syncFail: "Neo4j 同步失败",
+        searchPlaceholder: "输入命令名，如 grep",
+        searchButton: "搜索",
+        commandNotImported: "命令未导入",
+        commandFound: (name) => `已切换到 ${name}`,
+        commandSelectLabel: "选择已导入命令",
+        relationText: (kind, values) => `${kind}：${values.join("、")}`,
+        relationKind: {
+          similar: ["相似命令", "功能目标或分类相近的命令。"],
+          complementary: ["互补命令", "通常可与当前命令配合完成任务的命令。"],
+          predefined: ["预定义关系", "人工输入或种子知识中已有的关系。"],
+          dependency: ["依赖关系", "执行当前命令可能依赖的程序或运行环境。"],
+          pipeline_candidate: ["管道候选", "根据输入输出语义推断可形成新组合的命令。"],
+          shared_semantics: ["语义相近", "具备多个相同能力标签的命令。"],
+          shared_functions: ["共享函数特征", "底层函数行为存在重叠的命令。"]
+        },
+        groupExplain: {
+          command: "核心命令节点，对应当前分析对象。",
+          category: "功能分类节点，用于按能力归类命令。",
+          primary_function: "一级函数，通常代表主流程或关键处理入口。",
+          secondary_function: "二级函数，表示从一级函数继续展开的执行步骤。",
+          system_function: "系统函数，来自运行特征或内置映射。",
+          related_command: "相关命令，由规则或语义推断得到。"
+        },
+        legend: {
+          command: "命令",
+          category: "功能分类",
+          primary_function: "一级函数",
+          secondary_function: "二级函数",
+          system_function: "系统函数",
+          related_command: "相关命令"
+        },
+        nodeHintTitle: "交互提示",
+        nodeHintBody: "点击图中的任意节点，可查看该节点类型、邻接关系与说明。",
+        nodeHintSub: "点击任意节点后，右侧会展示它的类型、邻接边和解释。",
+        nodeNeighbors: "邻接关系",
+        nodeNeighborsSub: "显示当前节点直接连接到的边和目标。",
+        primarySuffix: "一级流程或关键入口",
+        secondarySuffix: "二级执行步骤",
+        tripleExplain: "该三元组描述命令、函数、分类或相关命令之间的一条知识边。"
+      },
+      en: {
+        sidebarSubtitle: "knowGraph uses a knowledge graph to organize common Linux command semantics, function relationships, dependency information, usage examples, and inter-command relations to help explain command capabilities.",
+        graphTitle: "Knowledge Graph",
+        graphSubtitle: "Pan, zoom, and click nodes to inspect command categories, function calls, and dynamic composition hints.",
+        functionsTitle: "Functions and Purpose",
+        relationsTitle: "Relations",
+        triplesTitle: "Triple Samples",
+        nodeDetailTitle: "Node Detail",
+        zoomReset: "Reset",
+        noDescription: "No description",
+        noData: "No data yet",
+        commandsLoaded: "Loaded Commands",
+        neo4jOn: "Neo4j: configured",
+        neo4jOff: "Neo4j: not configured",
+        syncNeo4j: "Open Neo4j",
+        syncSuccess: "Sent to Neo4j",
+        syncFail: "Neo4j sync failed",
+        searchPlaceholder: "Type a command, e.g. grep",
+        searchButton: "Search",
+        commandNotImported: "Command not imported",
+        commandFound: (name) => `Switched to ${name}`,
+        commandSelectLabel: "Select an imported command",
+        relationText: (kind, values) => `${kind}: ${values.join(", ")}`,
+        relationKind: {
+          similar: ["Similar Commands", "Commands with similar goals or category."],
+          complementary: ["Complementary Commands", "Commands that often work with the current one."],
+          predefined: ["Predefined Relations", "Relations provided from manual input or seed knowledge."],
+          dependency: ["Dependencies", "Programs or runtimes required by this command."],
+          pipeline_candidate: ["Pipeline Candidates", "Commands inferred as composable through input/output semantics."],
+          shared_semantics: ["Shared Semantics", "Commands sharing multiple capability tags."],
+          shared_functions: ["Shared Function Traits", "Commands exposing overlapping function behavior."]
+        },
+        groupExplain: {
+          command: "Core command node representing the current analysis target.",
+          category: "Category node used to classify command capability.",
+          primary_function: "Primary function, usually a main flow or key processing entry.",
+          secondary_function: "Secondary function expanded from the primary flow.",
+          system_function: "System function from runtime traits or built-in mapping.",
+          related_command: "Related command discovered by rules or semantic inference."
+        },
+        legend: {
+          command: "Command",
+          category: "Category",
+          primary_function: "Primary Function",
+          secondary_function: "Secondary Function",
+          system_function: "System Function",
+          related_command: "Related Command"
+        },
+        nodeHintTitle: "Interactive Hint",
+        nodeHintBody: "Click any node in the graph to inspect its type, neighbors, and explanation.",
+        nodeHintSub: "The panel shows the selected node type, linked edges, and a short explanation.",
+        nodeNeighbors: "Neighbors",
+        nodeNeighborsSub: "Shows the direct edges and connected targets for the selected node.",
+        primarySuffix: "Primary flow or key entry",
+        secondarySuffix: "Secondary execution step",
+        tripleExplain: "This triple describes one knowledge edge between a command, function, category, or related command."
+      }
+    };
+
+    const state = {
+      commands: [],
+      active: null,
+      lang: "zh",
+      doc: null,
+      graph: null,
+      meta: null,
+      selectedNode: null,
+      viewport: { x: 0, y: 0, width: 960, height: 540 }
+    };
+
+    const groupColors = {
+      command: "#b44f2f",
+      category: "#2f6f5e",
+      primary_function: "#376996",
+      secondary_function: "#6d7db3",
+      system_function: "#8f6a39",
+      related_command: "#8a4f7d"
+    };
+
+    async function fetchJSON(path, options = {}) {
+      const response = await fetch(path, options);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }
+
+    function t(key, ...args) {
+      const value = i18n[state.lang][key];
+      return typeof value === "function" ? value(...args) : value;
+    }
+
+    function setLanguage(lang) {
+      state.lang = lang;
+      document.getElementById("lang-select").value = lang;
+      renderStaticText();
+      renderCommandList();
+      if (state.doc && state.graph) renderDocument();
+    }
+
+    function renderStaticText() {
+      document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+      document.getElementById("sidebar-subtitle").textContent = t("sidebarSubtitle");
+      document.getElementById("graph-title").textContent = t("graphTitle");
+      document.getElementById("graph-subtitle").textContent = t("graphSubtitle");
+      document.getElementById("functions-title").textContent = t("functionsTitle");
+      document.getElementById("relations-title").textContent = t("relationsTitle");
+      document.getElementById("triples-title").textContent = t("triplesTitle");
+      document.getElementById("node-detail-title").textContent = t("nodeDetailTitle");
+      document.getElementById("zoom-reset").textContent = t("zoomReset");
+      document.getElementById("sync-neo4j").textContent = t("syncNeo4j");
+      document.getElementById("command-summary-label").textContent = t("commandsLoaded");
+      document.getElementById("command-count").textContent = state.commands.length;
+      document.getElementById("command-search-input").placeholder = t("searchPlaceholder");
+      document.getElementById("command-search-button").textContent = t("searchButton");
+      document.getElementById("command-select").setAttribute("aria-label", t("commandSelectLabel"));
+      document.getElementById("neo4j-badge").textContent = state.meta?.neo4j?.configured ? t("neo4jOn") : t("neo4jOff");
+    }
+
+    function renderCommandList() {
+      const select = document.getElementById("command-select");
+      select.innerHTML = "";
+      state.commands.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        option.selected = state.active === name;
+        select.appendChild(option);
+      });
+      if (!state.active && state.commands.length) {
+        select.value = state.commands[0];
+      }
+    }
+
+    function setSearchFeedback(message = "", type = "") {
+      const feedback = document.getElementById("command-search-feedback");
+      feedback.textContent = message;
+      feedback.className = `search-feedback${type ? ` ${type}` : ""}`;
+    }
+
+    function renderPills(targetId, items) {
+      const container = document.getElementById(targetId);
+      container.innerHTML = "";
+      if (!items.length) {
+        container.innerHTML = `<span class="muted">${t("noData")}</span>`;
+        return;
+      }
+      items.forEach((item) => {
+        const pill = document.createElement("span");
+        pill.className = "pill";
+        pill.textContent = item;
+        container.appendChild(pill);
+      });
+    }
+
+    function renderRichList(targetId, rows) {
+      const container = document.getElementById(targetId);
+      container.innerHTML = "";
+      if (!rows.length) {
+        container.innerHTML = `<div class="muted">${t("noData")}</div>`;
+        return;
+      }
+      rows.forEach((row) => {
+        const item = document.createElement("div");
+        item.className = "item";
+        item.innerHTML = `
+          <div class="bilingual-title">${row.title}</div>
+          <div>${row.body}</div>
+          ${row.sub ? `<div class="bilingual-sub">${row.sub}</div>` : ""}
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    function buildLayout(nodes) {
+      const centerX = 480;
+      const centerY = 210;
+      const groups = {
+        category: [],
+        related_command: [],
+        primary_function: [],
+        secondary_function: [],
+        system_function: [],
+        command: []
+      };
+      nodes.forEach((node) => groups[node.group]?.push(node));
+
+      const positions = {};
+      groups.command.forEach((node) => positions[node.id] = { x: centerX, y: centerY });
+      placeRow(groups.category, 480, 80, 220, positions);
+      placeRow(groups.related_command, 150, 250, 230, positions);
+      placeRow(groups.primary_function, 790, 170, 220, positions);
+      placeRow(groups.secondary_function, 790, 330, 180, positions);
+      placeRow(groups.system_function, 480, 450, 320, positions);
+      return positions;
+    }
+
+    function placeRow(nodes, centerX, centerY, spread, positions) {
+      if (!nodes.length) return;
+      const step = nodes.length === 1 ? 0 : spread / (nodes.length - 1);
+      nodes.forEach((node, index) => {
+        positions[node.id] = { x: centerX - spread / 2 + step * index, y: centerY };
+      });
+    }
+
+    function renderGraph(graph) {
+      const svg = document.getElementById("graph-svg");
+      svg.innerHTML = "";
+      svg.setAttribute(
+        "viewBox",
+        `${state.viewport.x} ${state.viewport.y} ${state.viewport.width} ${state.viewport.height}`
+      );
+      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+      defs.innerHTML = `
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L10,3 L0,6 z" fill="#9d8e81"></path>
+        </marker>
+      `;
+      svg.appendChild(defs);
+
+      const positions = buildLayout(graph.nodes);
+      graph.edges.forEach((edge) => {
+        const source = positions[edge.source];
+        const target = positions[edge.target];
+        if (!source || !target) return;
+        const linked =
+          !state.selectedNode ||
+          edge.source === state.selectedNode ||
+          edge.target === state.selectedNode;
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", source.x);
+        line.setAttribute("y1", source.y);
+        line.setAttribute("x2", target.x);
+        line.setAttribute("y2", target.y);
+        line.setAttribute("stroke", linked ? "#9d8e81" : "#d8d1c9");
+        line.setAttribute("stroke-width", linked ? "2.1" : "1.1");
+        line.setAttribute("opacity", linked ? "1" : "0.42");
+        line.setAttribute("marker-end", "url(#arrow)");
+        svg.appendChild(line);
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", (source.x + target.x) / 2);
+        label.setAttribute("y", (source.y + target.y) / 2 - 6);
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("font-size", "11");
+        label.setAttribute("fill", linked ? "#6f635a" : "#b1a69a");
+        label.setAttribute("opacity", linked ? "1" : "0.42");
+        label.textContent = edge.label;
+        svg.appendChild(label);
+      });
+
+      graph.nodes.forEach((node) => {
+        const pos = positions[node.id];
+        if (!pos) return;
+        const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        const isSelected = state.selectedNode === node.id;
+        const isActive =
+          !state.selectedNode ||
+          node.id === state.selectedNode ||
+          graph.edges.some((edge) =>
+            (edge.source === state.selectedNode && edge.target === node.id) ||
+            (edge.target === state.selectedNode && edge.source === node.id)
+          );
+
+        const width = Math.max(118, node.label.length * 8 + 24);
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", pos.x - width / 2);
+        rect.setAttribute("y", pos.y - 20);
+        rect.setAttribute("width", width);
+        rect.setAttribute("height", 40);
+        rect.setAttribute("rx", 18);
+        rect.setAttribute("fill", "white");
+        rect.setAttribute("stroke", groupColors[node.group] || "#888");
+        rect.setAttribute("stroke-width", isSelected ? "4" : node.group === "command" ? "3" : "2");
+        rect.setAttribute("opacity", isActive ? "1" : "0.45");
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", pos.x);
+        text.setAttribute("y", pos.y + 4);
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("font-size", "13");
+        text.setAttribute("fill", "#1b2f39");
+        text.setAttribute("opacity", isActive ? "1" : "0.45");
+        text.textContent = node.label;
+
+        group.appendChild(rect);
+        group.appendChild(text);
+        group.style.cursor = "pointer";
+        group.onclick = () => {
+          state.selectedNode = state.selectedNode === node.id ? null : node.id;
+          renderDocument();
+        };
+        svg.appendChild(group);
+      });
+
+      renderLegend(graph.nodes);
+      enablePanAndZoom(svg);
+    }
+
+    function renderLegend(nodes) {
+      const container = document.getElementById("legend");
+      container.innerHTML = "";
+      [...new Set(nodes.map((node) => node.group))].forEach((group) => {
+        const item = document.createElement("div");
+        item.className = "legend-item";
+        item.innerHTML = `<span class="dot" style="background:${groupColors[group] || "#888"}"></span>${i18n[state.lang].legend[group] || group}`;
+        container.appendChild(item);
+      });
+    }
+
+    function renderNodeDetail() {
+      const selected = state.graph?.nodes.find((node) => node.id === state.selectedNode);
+      if (!selected) {
+        renderRichList("node-detail", [{
+          title: t("nodeHintTitle"),
+          body: t("nodeHintBody"),
+          sub: t("nodeHintSub")
+        }]);
+        return;
+      }
+
+      const neighbors = state.graph.edges
+        .filter((edge) => edge.source === selected.id || edge.target === selected.id)
+        .map((edge) => `${edge.source} - ${edge.label} - ${edge.target}`);
+
+      renderRichList("node-detail", [
+        {
+          title: selected.label,
+          body: i18n[state.lang].legend[selected.group] || selected.group,
+          sub: i18n[state.lang].groupExplain[selected.group] || selected.group
+        },
+        {
+          title: t("nodeNeighbors"),
+          body: neighbors.length ? neighbors.join("<br>") : t("noData"),
+          sub: t("nodeNeighborsSub")
+        }
+      ]);
+    }
+
+    function applyZoom(factor) {
+      state.viewport.width *= factor;
+      state.viewport.height *= factor;
+      renderGraph(state.graph);
+    }
+
+    function resetViewport() {
+      state.viewport = { x: 0, y: 0, width: 960, height: 540 };
+      if (state.graph) renderGraph(state.graph);
+    }
+
+    function enablePanAndZoom(svg) {
+      if (svg.dataset.bound === "true") return;
+      svg.dataset.bound = "true";
+
+      let dragging = false;
+      let lastPoint = null;
+
+      svg.addEventListener("mousedown", (event) => {
+        dragging = true;
+        lastPoint = { x: event.clientX, y: event.clientY };
+        svg.classList.add("dragging");
+      });
+
+      window.addEventListener("mouseup", () => {
+        dragging = false;
+        svg.classList.remove("dragging");
+      });
+
+      window.addEventListener("mousemove", (event) => {
+        if (!dragging || !lastPoint || !state.graph) return;
+        const dx = event.clientX - lastPoint.x;
+        const dy = event.clientY - lastPoint.y;
+        lastPoint = { x: event.clientX, y: event.clientY };
+        state.viewport.x -= dx * (state.viewport.width / svg.clientWidth);
+        state.viewport.y -= dy * (state.viewport.height / svg.clientHeight);
+        svg.setAttribute(
+          "viewBox",
+          `${state.viewport.x} ${state.viewport.y} ${state.viewport.width} ${state.viewport.height}`
+        );
+      });
+
+      svg.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        if (!state.graph) return;
+        const factor = event.deltaY < 0 ? 0.9 : 1.1;
+        applyZoom(factor);
+      }, { passive: false });
+    }
+
+    async function loadCommand(name) {
+      state.active = name;
+      state.selectedNode = null;
+      resetViewport();
+      renderCommandList();
+      state.doc = await fetchJSON(`/api/commands/${encodeURIComponent(name)}`);
+      state.graph = await fetchJSON(`/api/commands/${encodeURIComponent(name)}/graph`);
+      renderDocument();
+    }
+
+    async function searchCommand() {
+      const input = document.getElementById("command-search-input");
+      const keyword = input.value.trim();
+      if (!keyword) {
+        setSearchFeedback();
+        return;
+      }
+
+      const matched = state.commands.find((name) => name.toLowerCase() === keyword.toLowerCase());
+      if (!matched) {
+        setSearchFeedback(t("commandNotImported"), "error");
+        return;
+      }
+
+      await loadCommand(matched);
+      setSearchFeedback(t("commandFound", matched), "success");
+    }
+
+    function renderDocument() {
+      const doc = state.doc;
+      const graph = state.graph;
+      document.getElementById("command-name").textContent = doc.command.name;
+      document.getElementById("command-description").textContent = doc.command.description || t("noDescription");
+
+      const functionLabels = [
+        ...doc.command.functions.map((item) => `${item.name} (${item.source})`),
+        ...(doc.source_analysis?.primary_functions || []).map((item) => `${item.name}: ${item.purpose} / ${t("primarySuffix")}`),
+        ...(doc.source_analysis?.secondary_functions || []).map((item) => `${item.name}: ${item.purpose} / ${t("secondarySuffix")}`)
+      ];
+      renderPills("functions", functionLabels);
+
+      const relationRows = Object.entries(doc.relations)
+        .filter(([, values]) => values.length)
+        .map(([kind, values]) => {
+          const [title, desc] = i18n[state.lang].relationKind[kind] || [kind, kind];
+          return {
+            title,
+            body: i18n[state.lang].relationText(title, values),
+            sub: desc
+          };
+        });
+      renderRichList("relations", relationRows);
+
+      renderRichList("triples", doc.triples.slice(0, 14).map((triple) => ({
+        title: triple.predicate,
+        body: `${triple.subject} -> ${triple.object}`,
+        sub: t("tripleExplain")
+      })));
+
+      renderGraph(graph);
+      renderNodeDetail();
+    }
+
+    async function syncNeo4j() {
+      if (!state.active) return;
+      try {
+        const result = await fetchJSON(`/api/commands/${encodeURIComponent(state.active)}/neo4j-sync`);
+        alert(result.ok ? t("syncSuccess") : t("syncFail"));
+      } catch (error) {
+        alert(`${t("syncFail")}: ${error.message}`);
+      }
+    }
+
+    async function init() {
+      state.meta = await fetchJSON("/api/meta");
+      const payload = await fetchJSON("/api/commands");
+      state.commands = payload.commands;
+      renderStaticText();
+      renderCommandList();
+      if (state.commands.length) await loadCommand(state.commands[0]);
+    }
+
+    document.getElementById("lang-select").onchange = (event) => setLanguage(event.target.value);
+    document.getElementById("command-select").onchange = (event) => loadCommand(event.target.value);
+    document.getElementById("command-search-button").onclick = searchCommand;
+    document.getElementById("command-search-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") searchCommand();
+    });
+    document.getElementById("sync-neo4j").onclick = syncNeo4j;
+    document.getElementById("zoom-in").onclick = () => state.graph && applyZoom(0.9);
+    document.getElementById("zoom-out").onclick = () => state.graph && applyZoom(1.1);
+    document.getElementById("zoom-reset").onclick = () => resetViewport();
+    setLanguage("zh");
+    init().catch((error) => {
+      setSearchFeedback(error.message, "error");
+    });
+  </script>
+</body>
+</html>
