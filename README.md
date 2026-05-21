@@ -41,11 +41,15 @@ bash run/run.sh
 
 默认会：
 
-1. 分析示例源码 `samples/grep.c`
-2. 读取 `scripts/demo_man_grep.txt`
-3. 写入 `data/knowgraph.db`
-4. 启动本地 Web UI
-5. 输出访问地址 `http://127.0.0.1:8000`
+1. 自动补齐本机 Neo4j 连接配置 `.env`
+2. 检测 `NEO4J_URL` 是否可访问
+3. 如果本机没有 Neo4j，则按当前系统尝试安装并启动本机服务
+4. 分析示例源码 `samples/grep.c`
+5. 优先读取当前系统里的 `grep` man/tldr/help/whatis 数据
+6. 写入 `data/knowgraph.db`
+7. 如果 Neo4j 可访问，自动同步 SQLite 中的图谱数据到 Neo4j
+8. 启动本地 Web UI
+9. 输出访问地址 `http://127.0.0.1:8000`
 
 如果你想换一个源码文件：
 
@@ -57,6 +61,32 @@ bash run/run.sh /path/to/your-command.c
 
 ```bash
 PYTHON_BIN=python3 bash run/run.sh
+```
+
+如果你只想使用 SQLite 和页面，不希望脚本自动安装或启动 Neo4j：
+
+```bash
+AUTO_INSTALL_NEO4J=0 bash run/run.sh
+```
+
+如果你不希望脚本自动同步 Neo4j：
+
+```bash
+AUTO_SYNC_NEO4J=0 bash run/run.sh
+```
+
+搜索栏支持即查即分析：输入本机命令名后，系统会实时读取当前设备上的 `man`、`tldr`、`--help`、`whatis` 数据并生成图谱；如果你有本地命令源码，可以通过 `KNOWGRAPH_SOURCE_DIR` 指向源码目录：
+
+```bash
+KNOWGRAPH_SOURCE_DIR=/path/to/command/source bash run/run.sh
+```
+
+源码查找规则：
+
+```text
+$KNOWGRAPH_SOURCE_DIR/<command>.c
+$KNOWGRAPH_SOURCE_DIR/<command>/<command>.c
+samples/<command>.c
 ```
 
 ### 3. Analyze One Command
@@ -113,11 +143,23 @@ http://127.0.0.1:8000
 ```
 
 ```bash
+.venv/bin/python scripts/knowgraph.py ingest-command grep
+```
+
+```bash
 .venv/bin/python scripts/knowgraph.py web [--db-path data/knowgraph.db] [--host 127.0.0.1] [--port 8000]
 ```
 
 ```bash
 .venv/bin/python scripts/knowgraph.py status [--db-path data/knowgraph.db]
+```
+
+```bash
+.venv/bin/python scripts/knowgraph.py configure-neo4j
+```
+
+```bash
+.venv/bin/python scripts/knowgraph.py sync-neo4j --all
 ```
 
 另外也保留了两个兼容脚本：
@@ -287,13 +329,65 @@ data/knowgraph.db
 
 Neo4j 是可选项；不安装也可以完整使用 SQLite 和本地 Web UI。
 
-如果你想启用 Neo4j，把这些内容写入 `.env`：
+`run/run.sh` 会优先检测本机 Neo4j。如果 `http://127.0.0.1:7474` 不可访问，脚本会按当前系统尝试安装并启动 Neo4j：
+
+macOS:
+
+```bash
+brew install neo4j
+brew services start neo4j
+```
+
+Debian/Ubuntu Linux:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y wget gnupg ca-certificates
+sudo mkdir -p /etc/apt/keyrings
+wget -O - https://debian.neo4j.com/neotechnology.gpg.key | sudo gpg --dearmor --yes -o /etc/apt/keyrings/neotechnology.gpg
+echo "deb [signed-by=/etc/apt/keyrings/neotechnology.gpg] https://debian.neo4j.com stable latest" | sudo tee /etc/apt/sources.list.d/neo4j.list
+sudo apt-get update
+sudo apt-get install -y neo4j
+sudo systemctl start neo4j
+```
+
+Red Hat/Fedora/Arch Linux:
+
+```bash
+sudo dnf install -y neo4j
+# or
+sudo yum install -y neo4j
+# or
+sudo pacman -S --noconfirm neo4j
+```
+
+Windows Git Bash/MSYS:
+
+```bash
+winget install --id Neo4j.Neo4jDesktop -e --source winget
+```
+
+Windows 上 Neo4j Desktop 安装后，需要在 Neo4j Desktop 中创建并启动本地 DBMS，确保 `http://127.0.0.1:7474` 可访问。
+
+项目通过 Neo4j HTTP 地址访问它，默认地址是：
+
+```text
+http://127.0.0.1:7474
+```
+
+然后生成本机连接配置：
+
+```bash
+.venv/bin/python scripts/knowgraph.py configure-neo4j
+```
+
+这会补齐 `.env`。默认连接信息是：
 
 ```bash
 PYTHONPATH=.
 NEO4J_URL=http://127.0.0.1:7474
 NEO4J_USERNAME=neo4j
-NEO4J_PASSWORD=your-password
+NEO4J_PASSWORD=knowgraph2026
 NEO4J_DATABASE=neo4j
 ```
 
@@ -303,7 +397,32 @@ NEO4J_DATABASE=neo4j
 .venv/bin/python scripts/knowgraph.py web
 ```
 
-页面里点击 `同步到 Neo4j / Sync to Neo4j`，即可把当前命令图谱推送到 Neo4j。
+页面里点击 `同步并打开 Neo4j / Sync and Open Neo4j`，会先把当前命令图谱同步到 Neo4j，再跳转到 `.env` 中配置的 `NEO4J_URL`。
+
+Neo4j Browser 的登录态由 Neo4j 和浏览器保存，knowGraph 不会在页面中自动填入数据库密码。第一次连接时使用：
+
+```text
+Protocol: neo4j://
+Connection URL: 127.0.0.1:7687
+Database user: neo4j
+Password: .env 中的 NEO4J_PASSWORD，默认 knowgraph2026
+```
+
+后续点击按钮会复用同一个 Neo4j 浏览器标签页，避免每次打开新页面。如果浏览器或 Neo4j 清除了登录态，需要重新登录一次。
+
+进入 Neo4j Browser 后，可以运行：
+
+```cypher
+MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 100;
+```
+
+如果你使用 Neo4j Desktop 或手动安装的 Neo4j Server，只要把 `.env` 中的 `NEO4J_URL`、用户名和密码改成实际值即可。
+
+同步数据仍可通过 CLI 执行：
+
+```bash
+.venv/bin/python scripts/knowgraph.py sync-neo4j --all
+```
 
 ## Current Limitations
 

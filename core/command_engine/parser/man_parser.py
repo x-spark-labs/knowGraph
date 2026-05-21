@@ -10,7 +10,8 @@ class ManPageParser:
         name, short_desc = self._parse_name_section(name_desc) if name_desc else ("Unknown", "")
 
         description = self._extract_section(man_content, "DESCRIPTION") or ""
-        full_description = (short_desc + "\n\n" + description).strip() if short_desc else description.strip()
+        description = self._clean_description(description)
+        full_description = (short_desc + "\n\n" + description).strip() if short_desc else description
         usage = self._extract_section(man_content, "SYNOPSIS") or ""
         options_text = self._extract_section(man_content, "OPTIONS") or ""
         examples_text = self._extract_section(man_content, "EXAMPLES") or ""
@@ -33,12 +34,38 @@ class ManPageParser:
         return match.group(1).strip() if match else ""
 
     def _parse_name_section(self, text: str):
-        match = re.match(r"^(\S+)\s+[-–—:]\s+(.*)$", text.strip())
+        normalized = self._normalize_whitespace(text)
+        match = re.match(r"^(.*?)\s+[-–—:]\s+(.*)$", normalized)
         if match:
-            return match.group(1), match.group(2)
+            return self._normalize_command_name(match.group(1)), match.group(2)
 
-        parts = re.split(r"\s{2,}", text.strip(), 1)
-        return parts[0], parts[1] if len(parts) > 1 else ""
+        parts = re.split(r"\s{2,}", normalized, 1)
+        return self._normalize_command_name(parts[0]), parts[1] if len(parts) > 1 else ""
+
+    def _normalize_command_name(self, raw_name: str) -> str:
+        return raw_name.split(",", 1)[0].strip()
+
+    def _normalize_whitespace(self, text: str) -> str:
+        return re.sub(r"\s+", " ", text).strip()
+
+    def _clean_description(self, text: str) -> str:
+        if not text:
+            return ""
+
+        stop_markers = [
+            "The following options are available:",
+            "The options are as follows:",
+            "Options are as follows:",
+            "\nOPTIONS",
+        ]
+        cleaned = text.strip()
+        for marker in stop_markers:
+            index = cleaned.find(marker)
+            if index >= 0:
+                cleaned = cleaned[:index].strip()
+
+        paragraphs = [self._normalize_whitespace(part) for part in re.split(r"\n\s*\n", cleaned) if part.strip()]
+        return "\n\n".join(paragraphs[:2])
 
     def _parse_options(self, text: str) -> List[Parameter]:
         parameters: List[Parameter] = []

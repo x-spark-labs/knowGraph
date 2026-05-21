@@ -119,6 +119,18 @@ class Neo4jRepository:
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = json.loads(detail)
+            except json.JSONDecodeError:
+                pass
+            return {
+                "ok": False,
+                "reason": "neo4j_http_error",
+                "status": exc.code,
+                "detail": detail,
+            }
         except urllib.error.URLError as exc:
             return {"ok": False, "reason": "neo4j_request_failed", "detail": str(exc)}
 

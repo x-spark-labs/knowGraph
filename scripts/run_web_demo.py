@@ -42,6 +42,15 @@ class knowGraphHandler(BaseHTTPRequestHandler):
                 result = self.service.sync_command_to_neo4j(command_name)
                 self._send_json(result, status=200 if result.get("ok") else 400)
                 return
+            if command_name.endswith("/live-ingest"):
+                command_name = command_name[: -len("/live-ingest")]
+                try:
+                    document = self.service.ingest_live_command(command_name)
+                except Exception as exc:
+                    self._send_json({"error": "Command ingest failed", "detail": str(exc)}, status=400)
+                    return
+                self._send_json(document.model_dump())
+                return
             document = self.service.get_persisted_graph_document(command_name)
             if document is None:
                 self._send_json({"error": "Command not found"}, status=404)

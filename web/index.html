@@ -103,6 +103,23 @@
       color: var(--button-text);
     }
     .subtitle, .muted { color: #5E636A; }
+    .description-block {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .description-line {
+      margin: 0;
+      white-space: pre-wrap;
+      line-height: 1.65;
+    }
+    .description-label {
+      display: inline-block;
+      min-width: 52px;
+      color: #8A6A3D;
+      font-weight: 600;
+      margin-right: 8px;
+    }
     .status-row {
       display: flex;
       justify-content: center;
@@ -416,7 +433,7 @@
         <div class="hero-top">
           <div>
             <div><code id="command-name">-</code></div>
-            <p id="command-description" class="subtitle"></p>
+            <div id="command-description" class="subtitle description-block"></div>
           </div>
           <div class="hero-actions">
             <button id="sync-neo4j"></button>
@@ -472,16 +489,20 @@
         nodeDetailTitle: "节点详情",
         zoomReset: "重置",
         noDescription: "暂无描述",
+        originalLabel: "原文",
+        zhLabel: "中文",
         noData: "暂无数据",
         commandsLoaded: "已加载命令",
         neo4jOn: "Neo4j: 已配置",
         neo4jOff: "Neo4j: 未配置",
-        syncNeo4j: "打开 Neo4j",
+        openNeo4j: "同步并打开 Neo4j",
         syncSuccess: "已提交到 Neo4j",
         syncFail: "Neo4j 同步失败",
+        neo4jOpenFail: "Neo4j 未配置，请先在 .env 中设置 NEO4J_URL",
+        neo4jOpenHint: "Neo4j 会复用同一个浏览器标签页；登录态由 Neo4j Browser 保存。",
         searchPlaceholder: "输入命令名，如 grep",
         searchButton: "搜索",
-        commandNotImported: "命令未导入",
+        commandNotImported: "命令分析失败",
         commandFound: (name) => `已切换到 ${name}`,
         commandSelectLabel: "选择已导入命令",
         relationText: (kind, values) => `${kind}：${values.join("、")}`,
@@ -529,16 +550,20 @@
         nodeDetailTitle: "Node Detail",
         zoomReset: "Reset",
         noDescription: "No description",
+        originalLabel: "Original",
+        zhLabel: "Chinese",
         noData: "No data yet",
         commandsLoaded: "Loaded Commands",
         neo4jOn: "Neo4j: configured",
         neo4jOff: "Neo4j: not configured",
-        syncNeo4j: "Open Neo4j",
+        openNeo4j: "Sync and Open Neo4j",
         syncSuccess: "Sent to Neo4j",
         syncFail: "Neo4j sync failed",
+        neo4jOpenFail: "Neo4j is not configured. Set NEO4J_URL in .env first.",
+        neo4jOpenHint: "Neo4j reuses the same browser tab; sign-in state is stored by Neo4j Browser.",
         searchPlaceholder: "Type a command, e.g. grep",
         searchButton: "Search",
-        commandNotImported: "Command not imported",
+        commandNotImported: "Command analysis failed",
         commandFound: (name) => `Switched to ${name}`,
         commandSelectLabel: "Select an imported command",
         relationText: (kind, values) => `${kind}: ${values.join(", ")}`,
@@ -579,7 +604,8 @@
     };
 
     const state = {
-      commands: [],
+      allCommands: [],
+      visibleCommands: [],
       active: null,
       lang: "zh",
       doc: null,
@@ -600,8 +626,13 @@
 
     async function fetchJSON(path, options = {}) {
       const response = await fetch(path, options);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      const payload = await response.json();
+      if (!response.ok) {
+        const reason = payload.reason || payload.error || `HTTP ${response.status}`;
+        const detail = payload.detail ? `: ${JSON.stringify(payload.detail)}` : "";
+        throw new Error(`${reason}${detail}`);
+      }
+      return payload;
     }
 
     function t(key, ...args) {
@@ -627,27 +658,38 @@
       document.getElementById("triples-title").textContent = t("triplesTitle");
       document.getElementById("node-detail-title").textContent = t("nodeDetailTitle");
       document.getElementById("zoom-reset").textContent = t("zoomReset");
-      document.getElementById("sync-neo4j").textContent = t("syncNeo4j");
+      document.getElementById("sync-neo4j").textContent = t("openNeo4j");
       document.getElementById("command-summary-label").textContent = t("commandsLoaded");
-      document.getElementById("command-count").textContent = state.commands.length;
+      document.getElementById("command-count").textContent = state.visibleCommands.length;
       document.getElementById("command-search-input").placeholder = t("searchPlaceholder");
       document.getElementById("command-search-button").textContent = t("searchButton");
       document.getElementById("command-select").setAttribute("aria-label", t("commandSelectLabel"));
       document.getElementById("neo4j-badge").textContent = state.meta?.neo4j?.configured ? t("neo4jOn") : t("neo4jOff");
+      document.getElementById("sync-neo4j").title = t("neo4jOpenHint");
     }
 
     function renderCommandList() {
       const select = document.getElementById("command-select");
+      document.getElementById("command-count").textContent = state.visibleCommands.length;
       select.innerHTML = "";
-      state.commands.forEach((name) => {
+      state.visibleCommands.forEach((name) => {
         const option = document.createElement("option");
         option.value = name;
         option.textContent = name;
         option.selected = state.active === name;
         select.appendChild(option);
       });
-      if (!state.active && state.commands.length) {
-        select.value = state.commands[0];
+      if (!state.active && state.visibleCommands.length) {
+        select.value = state.visibleCommands[0];
+      }
+    }
+
+    function rememberVisibleCommand(name) {
+      if (!state.visibleCommands.some((item) => item.toLowerCase() === name.toLowerCase())) {
+        state.visibleCommands.push(name);
+      }
+      if (!state.allCommands.some((item) => item.toLowerCase() === name.toLowerCase())) {
+        state.allCommands.push(name);
       }
     }
 
@@ -908,6 +950,7 @@
     }
 
     async function loadCommand(name) {
+      rememberVisibleCommand(name);
       state.active = name;
       state.selectedNode = null;
       resetViewport();
@@ -925,9 +968,13 @@
         return;
       }
 
-      const matched = state.commands.find((name) => name.toLowerCase() === keyword.toLowerCase());
-      if (!matched) {
-        setSearchFeedback(t("commandNotImported"), "error");
+      let matched = keyword;
+      try {
+        const document = await fetchJSON(`/api/commands/${encodeURIComponent(keyword)}/live-ingest`);
+        matched = document.command.name;
+        rememberVisibleCommand(matched);
+      } catch (error) {
+        setSearchFeedback(`${t("commandNotImported")}: ${error.message}`, "error");
         return;
       }
 
@@ -939,7 +986,7 @@
       const doc = state.doc;
       const graph = state.graph;
       document.getElementById("command-name").textContent = doc.command.name;
-      document.getElementById("command-description").textContent = doc.command.description || t("noDescription");
+      renderCommandDescription(doc.command);
 
       const functionLabels = [
         ...doc.command.functions.map((item) => `${item.name} (${item.source})`),
@@ -970,23 +1017,64 @@
       renderNodeDetail();
     }
 
-    async function syncNeo4j() {
-      if (!state.active) return;
-      try {
-        const result = await fetchJSON(`/api/commands/${encodeURIComponent(state.active)}/neo4j-sync`);
-        alert(result.ok ? t("syncSuccess") : t("syncFail"));
-      } catch (error) {
-        alert(`${t("syncFail")}: ${error.message}`);
+    function renderCommandDescription(command) {
+      const container = document.getElementById("command-description");
+      const original = command.metadata?.description_original || command.description || "";
+      const zh = command.metadata?.description_zh || "";
+
+      const entries = [];
+      if (state.lang === "zh") {
+        if (zh) entries.push({ label: t("zhLabel"), value: zh });
+        if (original) entries.push({ label: t("originalLabel"), value: original });
+      } else {
+        if (original) entries.push({ label: t("originalLabel"), value: original });
+        if (zh) entries.push({ label: t("zhLabel"), value: zh });
       }
+
+      if (!entries.length) {
+        container.textContent = t("noDescription");
+        return;
+      }
+
+      container.innerHTML = entries
+        .map((entry) => (
+          `<p class="description-line"><span class="description-label">${entry.label}</span>${escapeHTML(entry.value)}</p>`
+        ))
+        .join("");
+    }
+
+    function escapeHTML(text) {
+      return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    async function openNeo4j() {
+      const url = state.meta?.neo4j?.url;
+      if (!url) {
+        alert(t("neo4jOpenFail"));
+        return;
+      }
+      if (state.active) {
+        try {
+          await fetchJSON(`/api/commands/${encodeURIComponent(state.active)}/neo4j-sync`);
+        } catch (error) {
+          alert(`${t("syncFail")}: ${error.message}`);
+          return;
+        }
+      }
+      window.open(url, "knowgraph_neo4j");
     }
 
     async function init() {
       state.meta = await fetchJSON("/api/meta");
       const payload = await fetchJSON("/api/commands");
-      state.commands = payload.commands;
+      state.allCommands = payload.commands;
+      state.visibleCommands = payload.commands.length ? [payload.commands[0]] : [];
       renderStaticText();
       renderCommandList();
-      if (state.commands.length) await loadCommand(state.commands[0]);
+      if (state.visibleCommands.length) await loadCommand(state.visibleCommands[0]);
     }
 
     document.getElementById("lang-select").onchange = (event) => setLanguage(event.target.value);
@@ -995,7 +1083,7 @@
     document.getElementById("command-search-input").addEventListener("keydown", (event) => {
       if (event.key === "Enter") searchCommand();
     });
-    document.getElementById("sync-neo4j").onclick = syncNeo4j;
+    document.getElementById("sync-neo4j").onclick = openNeo4j;
     document.getElementById("zoom-in").onclick = () => state.graph && applyZoom(0.9);
     document.getElementById("zoom-out").onclick = () => state.graph && applyZoom(1.1);
     document.getElementById("zoom-reset").onclick = () => resetViewport();

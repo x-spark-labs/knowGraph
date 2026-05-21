@@ -48,4 +48,15 @@ class GraphBatchLoader:
             for related in related_commands:
                 triples.append(Triple(subject=command.name, predicate=relation_type, object=related))
 
-        return triples
+        return self._deduplicate_triples(triples)
+
+    def _deduplicate_triples(self, triples: List[Triple]) -> List[Triple]:
+        deduplicated: List[Triple] = []
+        seen = set()
+        for triple in triples:
+            key = (triple.subject, triple.predicate, triple.object)
+            if key in seen:
+                continue
+            seen.add(key)
+            deduplicated.append(triple)
+        return deduplicated

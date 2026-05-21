@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import re
+import os
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
+from .collector.live_command_collector import LiveCommandData
+from .collector import LiveCommandCollector
 from .analyzer import CSourceAnalyzer, FunctionExtractor, RelationDetector
-from .models import Command, CommandAnalysisResult, GraphDocument
+from .models import Command, CommandAnalysisResult, GraphDocument, Parameter
 from .parser import CustomParser, ManPageParser, TldrParser
+from .translator import DescriptionTranslator
 from core.knowledge_graph.builder.batch_loader import GraphBatchLoader
 from infrastructure.neo4j_repository import Neo4jRepository
 from infrastructure.sqlite_repository import SQLiteRepository
@@ -24,6 +29,8 @@ class CommandProcessingService:
         self.man_parser = ManPageParser()
         self.tldr_parser = TldrParser()
         self.custom_parser = CustomParser(custom_data_path)
+        self.live_collector = LiveCommandCollector()
+        self.description_translator = DescriptionTranslator()
         self.function_extractor = FunctionExtractor()
         self.relation_detector = RelationDetector()
         self.source_analyzer = CSourceAnalyzer()
@@ -109,11 +116,35 @@ class CommandProcessingService:
         command.description = command.description or analysis.description
         command.category = category or self._infer_category(command, analysis.description)
         command.related_commands = related_commands or command.related_commands
+        self._localize_command(command)
         self.register_command(command)
 
         enriched = self.analyze_registered_command(command.name, str(path))
         document = self.graph_loader.build_document(
             enriched.command, enriched.source_analysis, enriched.relations
+        )
+        self.repository.save_graph_document(document)
+        return document
+
+    def ingest_live_command(
+        self,
+        command_name: str,
+        category: Optional[str] = None,
+        related_commands: Optional[List[str]] = None,
+    ) -> GraphDocument:
+        live_data = self.live_collector.collect(command_name)
+        command = self._command_from_live_data(live_data)
+        command.category = category or self._infer_category(command, live_data.help_content)
+        command.related_commands = related_commands or command.related_commands
+        self._localize_command(command)
+        self.register_command(command)
+
+        source_file = self._find_local_source_file(command.name)
+        enriched = self.analyze_registered_command(command.name, str(source_file) if source_file else None)
+        document = self.graph_loader.build_document(
+            enriched.command,
+            enriched.source_analysis,
+            enriched.relations,
         )
         self.repository.save_graph_document(document)
         return document
@@ -204,7 +235,104 @@ class CommandProcessingService:
         }
 
     def neo4j_status(self) -> Dict:
-        return {"configured": self.neo4j_repository.is_configured()}
+        return {
+            "configured": self.neo4j_repository.is_configured(),
+            "url": self.neo4j_repository.url,
+            "database": self.neo4j_repository.database,
+        }
+
+    def _command_from_live_data(self, live_data: LiveCommandData) -> Command:
+        command: Optional[Command] = None
+        if live_data.man_content:
+            command = self.parse_command("man", live_data.man_content)
+        elif live_data.tldr_content:
+            command = self.parse_command("tldr", live_data.tldr_content)
+
+        if command is None or command.name in {"", "Unknown"}:
+            command = self._parse_help_command(live_data.name, live_data.help_content)
+
+        if command.name in {"", "Unknown"}:
+            command.name = live_data.name
+        if not command.description:
+            command.description = live_data.summary
+        if not command.usage:
+            command.usage = self._extract_usage(live_data.help_content)
+        if not command.parameters:
+            command.parameters = self._extract_help_options(live_data.help_content)
+        if not command.examples and live_data.tldr_content:
+            command.examples = self.parse_command("tldr", live_data.tldr_content).examples
+
+        command.source = "live"
+        command.related_commands = live_data.related_commands
+        command.metadata.update(live_data.metadata)
+        return command
+
+    def _parse_help_command(self, command_name: str, help_content: str) -> Command:
+        return Command(
+            name=command_name,
+            description="",
+            usage=self._extract_usage(help_content),
+            parameters=self._extract_help_options(help_content),
+            source="live",
+        )
+
+    def _extract_usage(self, text: str) -> str:
+        lines = text.splitlines()
+        usage_lines: List[str] = []
+        collecting = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.lower().startswith("usage:"):
+                usage_lines.append(stripped)
+                collecting = True
+                continue
+            if collecting and line.startswith((" ", "\t")) and stripped:
+                usage_lines.append(stripped)
+                continue
+            if collecting:
+                break
+        return "\n".join(usage_lines)
+
+    def _extract_help_options(self, text: str) -> List[Parameter]:
+        parameters: List[Parameter] = []
+        seen = set()
+        pattern = r"^\s*((?:-[A-Za-z0-9?@],\s*)?--?[A-Za-z0-9][A-Za-z0-9-]*(?:[ =][A-Z_<][A-Z0-9_<>-]*)?)\s{2,}(.*)$"
+        for line in text.splitlines():
+            match = re.match(pattern, line)
+            if not match:
+                continue
+            name = match.group(1).strip().rstrip(",")
+            if name in seen:
+                continue
+            seen.add(name)
+            parameters.append(Parameter(name=name, description=match.group(2).strip()))
+        return parameters
+
+    def _find_local_source_file(self, command_name: str) -> Optional[Path]:
+        candidates: List[Path] = []
+        source_root = os.getenv("KNOWGRAPH_SOURCE_DIR")
+        if source_root:
+            candidates.extend(
+                [
+                    Path(source_root) / f"{command_name}.c",
+                    Path(source_root) / command_name / f"{command_name}.c",
+                ]
+            )
+
+        project_root = Path(__file__).resolve().parents[2]
+        candidates.append(project_root / "samples" / f"{command_name}.c")
+
+        for candidate in candidates:
+            if candidate.exists() and candidate.is_file():
+                return candidate
+        return None
+
+    def _localize_command(self, command: Command) -> None:
+        if command.description:
+            command.metadata["description_original"] = command.description
+            translated = self.description_translator.translate(command.description)
+            if translated:
+                command.metadata["description_zh"] = translated
 
     def _infer_category(self, command: Command, extra_text: str = "") -> str:
         text = f"{command.name} {command.description} {extra_text}".lower()
