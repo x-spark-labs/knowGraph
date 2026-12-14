@@ -1,4 +1,4 @@
-from ..models import Command, Parameter
+from knowgraph.domain.models import Command, Parameter
 
 
 class TldrParser:

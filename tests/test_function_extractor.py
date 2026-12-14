@@ -1,7 +1,7 @@
-import pytest
-from unittest.mock import patch, MagicMock
-from core.command_engine.analyzer.function_extractor import FunctionExtractor
-from core.command_engine.models import FunctionCall
+from unittest.mock import MagicMock, patch
+
+from knowgraph.analysis.function_extractor import FunctionExtractor
+
 
 @patch('subprocess.run')
 def test_function_extractor_success(mock_run):

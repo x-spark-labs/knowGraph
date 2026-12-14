@@ -1,4 +1,5 @@
-from core.command_engine.parser.tldr_parser import TldrParser
+from knowgraph.parsing.tldr_parser import TldrParser
+
 
 def test_tldr_parser_basic():
     tldr_content = """

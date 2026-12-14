@@ -16,10 +16,17 @@
 
 ### 1. Prepare
 
-项目优先使用仓库内的 Python 虚拟环境：
+项目优先使用仓库内的 Python 虚拟环境，并安装为可编辑包：
 
 ```bash
-.venv/bin/python --version
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+国内网络如遇 PyPI 超时，可改用镜像：
+
+```bash
+.venv/bin/pip install -i https://mirrors.aliyun.com/pypi/simple/ -e ".[dev]"
 ```
 
 如果没有 `.venv`，`run/run.sh` 会按顺序尝试：
@@ -202,30 +209,26 @@ Local Web UI (Graph View)
 ### Module Layout
 
 ```text
+knowgraph/
+  config.py            -> env loading and shared settings
+  domain/models.py     -> shared domain models
+  application/         -> orchestration service and graph document building
+  parsing/             -> parse man / tldr / custom files
+  analysis/            -> source analysis, function extraction, relation detection
+  infrastructure/      -> SQLite / Neo4j / live collector / translator
+  interfaces/          -> CLI and local HTTP API
+
 scripts/
-  knowgraph.py         -> unified CLI entry
-  common.py            -> env loading and shared bootstrap
+  knowgraph.py         -> compatibility shim for the unified CLI
+  common.py            -> compatibility shim for config
   run_demo.py          -> analyze-and-print legacy entry
-  run_web_demo.py      -> local HTTP server
-
-core/command_engine/
-  parser/              -> parse man / tldr / custom files
-  analyzer/            -> source analysis, function extraction, relation detection
-  models.py            -> shared domain models
-  services.py          -> main orchestration service
-
-core/knowledge_graph/
-  builder/             -> graph document and triple building
-  query/               -> cypher/query helpers
-
-infrastructure/
-  sqlite_repository.py -> persistent local storage
-  neo4j_repository.py  -> optional Neo4j sync/query
-  mysql_repository.py  -> reserved SQL export adapter
+  run_web_demo.py      -> local web demo entry
 
 web/
   index.html           -> graph UI, bilingual display, zoom, pan, node detail
 ```
+
+重构目标架构（知识包、快照存储、嵌入图引擎、多页面 UI）以 `docs/architecture.md` 为准。
 
 ## What Each Layer Does
 
@@ -233,9 +236,9 @@ web/
 
 相关文件：
 
-- `core/command_engine/parser/man_parser.py`
-- `core/command_engine/parser/tldr_parser.py`
-- `core/command_engine/parser/custom_parser.py`
+- `knowgraph/parsing/man_parser.py`
+- `knowgraph/parsing/tldr_parser.py`
+- `knowgraph/parsing/custom_parser.py`
 
 作用：
 
@@ -246,8 +249,8 @@ web/
 
 相关文件：
 
-- `core/command_engine/analyzer/c_source_analyzer.py`
-- `core/command_engine/analyzer/function_extractor.py`
+- `knowgraph/analysis/c_source_analyzer.py`
+- `knowgraph/analysis/function_extractor.py`
 
 作用：
 
@@ -259,7 +262,7 @@ web/
 
 相关文件：
 
-- `core/command_engine/analyzer/relation_detector.py`
+- `knowgraph/analysis/relation_detector.py`
 
 作用：
 
@@ -272,8 +275,7 @@ web/
 
 相关文件：
 
-- `core/knowledge_graph/builder/batch_loader.py`
-- `core/knowledge_graph/builder/incremental.py`
+- `knowgraph/application/document_builder.py`
 
 作用：
 
@@ -284,8 +286,8 @@ web/
 
 相关文件：
 
-- `infrastructure/sqlite_repository.py`
-- `infrastructure/neo4j_repository.py`
+- `knowgraph/infrastructure/sqlite_repository.py`
+- `knowgraph/infrastructure/neo4j_repository.py`
 
 作用：
 

@@ -4,7 +4,7 @@ import urllib.error
 import urllib.request
 from typing import Dict, List, Optional
 
-from core.command_engine.models import GraphDocument
+from knowgraph.domain.models import GraphDocument
 
 
 class Neo4jRepository:

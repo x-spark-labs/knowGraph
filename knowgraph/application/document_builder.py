@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional
 
-from core.command_engine.models import Command, GraphDocument, SourceCommandAnalysis, Triple
+from knowgraph.domain.models import Command, GraphDocument, SourceCommandAnalysis, Triple
 
 
 class GraphBatchLoader:

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from core.command_engine.analyzer import CSourceAnalyzer
+from knowgraph.analysis import CSourceAnalyzer
 
 
 def test_c_source_analyzer_extracts_primary_and_secondary_functions(tmp_path: Path):

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from core.command_engine.collector.live_command_collector import LiveCommandData
-from core.command_engine.services import CommandProcessingService
+from knowgraph.application.service import CommandProcessingService
+from knowgraph.infrastructure.live_collector import LiveCommandData
 
 
 def test_ingest_live_command_uses_collected_metadata(tmp_path: Path):

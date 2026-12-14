@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Sequence
 
-from ..models import SourceCommandAnalysis, SourceFunction
+from knowgraph.domain.models import SourceCommandAnalysis, SourceFunction
 
 
 class CSourceAnalyzer:

@@ -1,5 +1,5 @@
-import pytest
-from core.command_engine.parser.man_parser import ManPageParser
+from knowgraph.parsing.man_parser import ManPageParser
+
 
 def test_man_parser_with_special_chars():
     man_content = """

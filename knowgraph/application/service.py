@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-import re
 import os
+import re
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from .collector.live_command_collector import LiveCommandData
-from .collector import LiveCommandCollector
-from .analyzer import CSourceAnalyzer, FunctionExtractor, RelationDetector
-from .models import Command, CommandAnalysisResult, GraphDocument, Parameter
-from .parser import CustomParser, ManPageParser, TldrParser
-from .translator import DescriptionTranslator
-from core.knowledge_graph.builder.batch_loader import GraphBatchLoader
-from infrastructure.neo4j_repository import Neo4jRepository
-from infrastructure.sqlite_repository import SQLiteRepository
+from knowgraph.analysis import CSourceAnalyzer, FunctionExtractor, RelationDetector
+from knowgraph.application.document_builder import GraphBatchLoader
+from knowgraph.domain.models import Command, CommandAnalysisResult, GraphDocument, Parameter
+from knowgraph.infrastructure.live_collector import LiveCommandCollector, LiveCommandData
+from knowgraph.infrastructure.neo4j_repository import Neo4jRepository
+from knowgraph.infrastructure.sqlite_repository import SQLiteRepository
+from knowgraph.infrastructure.translator import DescriptionTranslator
+from knowgraph.parsing import CustomParser, ManPageParser, TldrParser
 
 
 class CommandProcessingService:
@@ -348,5 +347,3 @@ class CommandProcessingService:
         return command.category or "Uncategorized"
 
 
-class CommandService(CommandProcessingService):
-    pass

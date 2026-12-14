@@ -1,5 +1,6 @@
-from core.command_engine.analyzer.relation_detector import RelationDetector
-from core.command_engine.models import Command
+from knowgraph.analysis.relation_detector import RelationDetector
+from knowgraph.domain.models import Command
+
 
 def test_relation_detection():
     # 创建测试命令

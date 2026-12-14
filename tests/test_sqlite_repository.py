@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from core.command_engine.models import (
+from knowgraph.domain.models import (
     Command,
     FunctionCall,
     GraphDocument,
@@ -9,7 +9,7 @@ from core.command_engine.models import (
     SourceFunction,
     Triple,
 )
-from infrastructure.sqlite_repository import SQLiteRepository
+from knowgraph.infrastructure.sqlite_repository import SQLiteRepository
 
 
 def test_sqlite_repository_round_trip(tmp_path: Path):

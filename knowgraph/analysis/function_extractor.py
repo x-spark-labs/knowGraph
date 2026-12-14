@@ -1,7 +1,9 @@
-import subprocess
 import re
-from ..models import FunctionCall, Parameter
+import subprocess
 from typing import List
+
+from knowgraph.domain.models import FunctionCall, Parameter
+
 
 class FunctionExtractor:
     def __init__(self, tracer="strace", timeout=5):

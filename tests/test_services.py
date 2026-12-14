@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from core.command_engine.models import Command
-from core.command_engine.services import CommandProcessingService
+from knowgraph.application.service import CommandProcessingService
+from knowgraph.domain.models import Command
 
 
 def test_command_processing_workflow(tmp_path: Path):
-    service = CommandProcessingService()
+    service = CommandProcessingService(db_path=str(tmp_path / "knowgraph.db"))
 
     man_content = """
     NAME

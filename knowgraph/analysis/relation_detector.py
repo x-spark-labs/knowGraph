@@ -1,6 +1,6 @@
 from typing import Dict, List
 
-from ..models import Command
+from knowgraph.domain.models import Command
 
 
 class RelationDetector:

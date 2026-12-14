@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from core.command_engine.services import CommandProcessingService
-from core.command_engine.translator import DescriptionTranslator
+from knowgraph.application.service import CommandProcessingService
+from knowgraph.infrastructure.translator import DescriptionTranslator
 
 
 def test_description_translator_translates_tail_description():

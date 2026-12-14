@@ -1,5 +1,5 @@
-from core.command_engine.models import Command
-from core.command_engine.services import CommandProcessingService
+from knowgraph.application.service import CommandProcessingService
+from knowgraph.domain.models import Command
 
 
 def test_graph_view_contains_category_functions_and_relations(tmp_path):

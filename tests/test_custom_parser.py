@@ -1,5 +1,5 @@
-from core.command_engine.parser.custom_parser import CustomParser
-from core.command_engine.models import Parameter, FunctionCall
+from knowgraph.parsing.custom_parser import CustomParser
+
 
 def test_custom_json_parser():
     json_content = """

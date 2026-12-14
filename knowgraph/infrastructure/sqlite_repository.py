@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from core.command_engine.models import (
+from knowgraph.domain.models import (
     Command,
     FunctionCall,
     GraphDocument,

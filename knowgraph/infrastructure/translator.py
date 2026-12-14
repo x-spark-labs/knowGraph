@@ -52,7 +52,8 @@ class DescriptionTranslator:
     def _regex_rules(self):
         return [
             (
-                r"^The ([a-z0-9_-]+) utility displays the contents of file or, by default, its standard input, to the standard output\.$",
+                r"^The ([a-z0-9_-]+) utility displays the contents of file or, by default, its standard input, "
+                r"to the standard output\.$",
                 r"`\1` 命令将文件内容输出到标准输出；如果未指定文件，则默认读取标准输入。",
             ),
             (
@@ -64,11 +65,20 @@ class DescriptionTranslator:
     def _phrase_rules(self):
         return [
             ("display the last part of a file", "显示文件的末尾部分"),
-            ("The display begins at a byte, line or 512-byte block location in the input.", "显示可以从输入中的字节位置、行位置或 512 字节块位置开始。"),
-            ("Numbers having a leading plus ('+') sign are relative to the beginning of the input,", "带前导加号（`+`）的数字相对于输入开头，"),
+            (
+                "The display begins at a byte, line or 512-byte block location in the input.",
+                "显示可以从输入中的字节位置、行位置或 512 字节块位置开始。",
+            ),
             ("for example,", "例如，"),
             ("starts the display at the second byte of the input.", "表示从输入的第二个字节开始显示。"),
-            ("Numbers having a leading minus ('-') sign or no explicit sign are relative to the end of the input,", "带前导减号（`-`）或没有显式符号的数字相对于输入末尾，"),
+            (
+                "Numbers having a leading minus ('-') sign or no explicit sign are relative to the end of the input,",
+                "带前导减号（`-`）或没有显式符号的数字相对于输入末尾，",
+            ),
+            (
+                "Numbers having a leading plus ('+') sign are relative to the beginning of the input,",
+                "带前导加号（`+`）的数字相对于输入开头，",
+            ),
             ("displays the last two lines of the input.", "表示显示输入的最后两行。"),
             ("The default starting location is", "默认起始位置是"),
             ("or the last 10 lines of the input.", "也就是输入的最后 10 行。"),

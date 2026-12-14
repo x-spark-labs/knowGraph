@@ -1,5 +1,5 @@
-from core.command_engine.analyzer.relation_detector import RelationDetector
-from core.command_engine.models import Command, FunctionCall
+from knowgraph.analysis.relation_detector import RelationDetector
+from knowgraph.domain.models import Command, FunctionCall
 
 
 def test_dynamic_pipeline_relation_detection():

@@ -1,5 +1,5 @@
-from core.command_engine.models import Command
-from core.knowledge_graph.builder.batch_loader import GraphBatchLoader
+from knowgraph.application.document_builder import GraphBatchLoader
+from knowgraph.domain.models import Command
 
 
 def test_graph_batch_loader_deduplicates_triples():

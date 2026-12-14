@@ -4,7 +4,7 @@ from typing import List
 
 import yaml
 
-from ..models import Command, FunctionCall, Parameter
+from knowgraph.domain.models import Command, FunctionCall, Parameter
 
 
 class CustomParser:
