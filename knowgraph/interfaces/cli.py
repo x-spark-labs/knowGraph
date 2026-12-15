@@ -5,9 +5,11 @@ import os
 from pathlib import Path
 
 from knowgraph import __version__
+from knowgraph.application.deep_pack_install import install_deep_pack
 from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.application.service import CommandProcessingService
 from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
+from knowgraph.infrastructure.deep_pack_reader import read_deep_pack
 from knowgraph.infrastructure.graph_store_factory import create_graph_store
 from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
 from knowgraph.infrastructure.pack_reader import read_pack
@@ -208,6 +210,19 @@ def run_pack_update(args) -> None:
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def run_deep_install(args) -> None:
+    meta, entries = read_deep_pack(args.pack_dir)
+    repository = SQLiteSnapshotRepository(args.knowledge_db)
+    result = install_deep_pack(entries, repository)
+    result.update(
+        {
+            "pack_version": meta.get("pack_version", ""),
+            "knowledge_db": args.knowledge_db,
+        }
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified knowGraph runner.")
     parser.add_argument("--version", action="version", version=f"knowGraph {__version__}")
@@ -352,6 +367,17 @@ def main() -> None:
             help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
         )
         pack_command.set_defaults(func=handler)
+
+    deep = subparsers.add_parser("deep", help="Source deep pack commands")
+    deep_subparsers = deep.add_subparsers(dest="deep_command", required=True)
+    deep_install = deep_subparsers.add_parser(
+        "install", help="Merge a source deep pack into installed snapshots"
+    )
+    deep_install.add_argument("pack_dir", help="Deep pack directory to install")
+    deep_install.add_argument(
+        "--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path"
+    )
+    deep_install.set_defaults(func=run_deep_install)
 
     args = parser.parse_args()
     if args.command == "sync-neo4j" and not args.all and not args.command_names:

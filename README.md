@@ -223,6 +223,18 @@ knowgraph pack install dist/knowledge-pack-2026.12.1
 
 `pack update` 用于升级已安装的知识包。
 
+### Source Deep Pack
+
+可选的源码深度包把 tree-sitter 解析结果（函数与调用链）合并进已安装的快照：
+
+```bash
+mkdir -p build/sources/grep && cp samples/grep.c build/sources/grep/
+python -m build.build_deep_pack --sources-dir build/sources
+knowgraph deep install dist/deep-pack-2026.12.1
+```
+
+装包后命令详情页会出现"源码结构"区块；语料目录布局为 `build/sources/<command>/`，支持 .c 与 .h 混合分析。
+
 ## Architecture
 
 ### High-Level Flow

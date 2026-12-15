@@ -59,6 +59,7 @@ data/*.db-shm
 !/build/*.py
 !/build/*.yaml
 build/corpus/
+build/sources/
 dist/
 
 # Frontend build artifacts

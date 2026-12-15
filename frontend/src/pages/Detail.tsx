@@ -95,6 +95,44 @@ export default function Detail() {
               </p>
             )}
           </section>
+
+          {snapshot.source_analysis && (
+            <section className="panel">
+              <h2>{t("detail.sourceStructure")}</h2>
+              <p className="muted">{snapshot.source_analysis.file_path}</p>
+              <h4>{t("detail.primaryFunctions")}</h4>
+              {snapshot.source_analysis.primary_functions.map((sourceFunction) => (
+                <div className="option-row" key={sourceFunction.name}>
+                  <code>{sourceFunction.name}</code>
+                  <span className="muted">
+                    {sourceFunction.purpose}
+                    {sourceFunction.callees.length > 0
+                      ? ` · → ${sourceFunction.callees.join(", ")}`
+                      : ""}
+                  </span>
+                </div>
+              ))}
+              {snapshot.source_analysis.secondary_functions.length > 0 && (
+                <>
+                  <h4>{t("detail.secondaryFunctions")}</h4>
+                  <div className="chips">
+                    {snapshot.source_analysis.secondary_functions.map((sourceFunction) => (
+                      <span className="chip" key={sourceFunction.name}>
+                        {sourceFunction.name}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              <h4>{t("detail.callChain")}</h4>
+              {Object.entries(snapshot.source_analysis.call_chain).map(([source, targets]) => (
+                <div className="option-row" key={source}>
+                  <code>{source}</code>
+                  <span className="muted">→ {targets.join(", ") || "—"}</span>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
 
         <aside>

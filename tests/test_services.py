@@ -18,7 +18,7 @@ def test_command_processing_workflow(tmp_path: Path):
     analysis = service.analyze_registered_command("cp")
 
     assert analysis.command.name == "cp"
-    assert len(analysis.function_calls) > 0
+    assert analysis.function_calls == []
     assert "similar" in analysis.relations
     assert "mv" in analysis.relations["similar"]
     assert service.get_command("cp") is not None

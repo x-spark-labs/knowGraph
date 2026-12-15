@@ -31,6 +31,24 @@ export interface Parameter {
   default: string | null;
 }
 
+export interface SourceFunction {
+  name: string;
+  line_number: number;
+  file_path: string;
+  body: string;
+  callees: string[];
+  purpose: string;
+}
+
+export interface SourceAnalysis {
+  command_name: string;
+  file_path: string;
+  description: string;
+  primary_functions: SourceFunction[];
+  secondary_functions: SourceFunction[];
+  call_chain: Record<string, string[]>;
+}
+
 export interface Snapshot {
   name: string;
   aliases: string[];
@@ -45,6 +63,7 @@ export interface Snapshot {
   source_url: string;
   license: string;
   relations: Record<string, string[]>;
+  source_analysis: SourceAnalysis | null;
 }
 
 export interface Meta {

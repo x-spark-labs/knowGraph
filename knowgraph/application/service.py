@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from knowgraph.analysis import CSourceAnalyzer, FunctionExtractor, RelationDetector
+from knowgraph.analysis import CSourceAnalyzer, RelationDetector
 from knowgraph.application.document_builder import GraphBatchLoader
 from knowgraph.domain.models import Command, CommandAnalysisResult, GraphDocument, Parameter
 from knowgraph.infrastructure.live_collector import LiveCommandCollector, LiveCommandData
@@ -30,7 +30,6 @@ class CommandProcessingService:
         self.custom_parser = CustomParser(custom_data_path)
         self.live_collector = LiveCommandCollector()
         self.description_translator = DescriptionTranslator()
-        self.function_extractor = FunctionExtractor()
         self.relation_detector = RelationDetector()
         self.source_analyzer = CSourceAnalyzer()
         self.graph_loader = GraphBatchLoader()
@@ -72,7 +71,6 @@ class CommandProcessingService:
         return self._registry.get(command_name)
 
     def enrich_command(self, command: Command) -> Command:
-        command.functions = self.function_extractor.extract_functions(command.name)
         if command.category == "Uncategorized":
             command.category = self._infer_category(command)
         return command
