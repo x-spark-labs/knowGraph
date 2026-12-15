@@ -21,6 +21,7 @@ dev = [
     "ruff>=0.5",
     "httpx>=0.27",
 ]
+kuzu = ["kuzu>=0.11"]
 
 [project.scripts]
 knowgraph = "knowgraph.interfaces.cli:main"

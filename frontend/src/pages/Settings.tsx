@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, getToken, setToken } from "../api";
+import type { Meta } from "../api";
 import { useI18n } from "../i18n";
 import { useTheme } from "../theme";
 import type { ThemeMode } from "../theme";
@@ -9,13 +10,13 @@ export default function Settings() {
   const { mode, setMode } = useTheme();
   const [token, setTokenValue] = useState(getToken());
   const [saved, setSaved] = useState(false);
-  const [pack, setPack] = useState<Record<string, string> | null>(null);
+  const [meta, setMeta] = useState<Meta | null>(null);
 
   useEffect(() => {
     api
       .meta()
-      .then((data) => setPack(data.pack))
-      .catch(() => setPack(null));
+      .then(setMeta)
+      .catch(() => setMeta(null));
   }, []);
 
   function save() {
@@ -60,13 +61,27 @@ export default function Settings() {
           </div>
         </div>
 
-        {pack && (
-          <div className="settings-row">
-            <label>{t("settings.pack")}</label>
-            <p className="muted">
-              pack {pack.pack_version} · {pack.command_count} {t("browse.count")} · {pack.family}
-            </p>
-          </div>
+        {meta && (
+          <>
+            <div className="settings-row">
+              <label>{t("settings.pack")}</label>
+              <p className="muted">
+                pack {meta.pack.pack_version} · {meta.pack.command_count} {t("browse.count")} ·{" "}
+                {meta.pack.family}
+              </p>
+            </div>
+            <div className="settings-row">
+              <label>{t("settings.engine")}</label>
+              <p className="muted">
+                {meta.graph.engine}
+                {meta.graph.kuzu_version
+                  ? ` ${meta.graph.kuzu_version}`
+                  : meta.graph.sqlite_version
+                    ? ` ${meta.graph.sqlite_version}`
+                    : ""}
+              </p>
+            </div>
+          </>
         )}
       </div>
     </div>

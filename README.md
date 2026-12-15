@@ -199,6 +199,18 @@ npm run build    # typecheck + production build, served by knowgraph serve
 npm run e2e      # Playwright smoke tests (requires an installed knowledge pack)
 ```
 
+### Graph Engines
+
+Desktop builds use the embedded Kùzu graph engine; Android and environments without Kùzu fall back to the portable SQLite CTE store.
+
+```bash
+pip install -e ".[kuzu]"          # optional embedded graph engine
+knowgraph graph rebuild           # rebuild graph.db with the selected engine
+knowgraph serve --graph-engine kuzu
+```
+
+Engine choice defaults to `auto` (Kùzu when installed), can be pinned with `--graph-engine sqlite|kuzu` or `KNOWGRAPH_GRAPH_ENGINE`; the active engine is reported by `/api/meta` and the Settings page.
+
 ### Knowledge Pack
 
 离线知识包由 `build/` 下的流水线生成（构建需要本地 tldr-pages 克隆）：

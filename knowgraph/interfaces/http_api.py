@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from knowgraph import __version__
-from knowgraph.application.ports import CommandDataCollector
+from knowgraph.application.ports import CommandDataCollector, GraphStore
 from knowgraph.application.refresh import refresh_local_snapshot
 from knowgraph.infrastructure.live_collector import LiveCommandCollector
 from knowgraph.infrastructure.search_index import SQLiteSearchIndex
@@ -38,11 +38,12 @@ def create_app(
     token: Optional[str] = None,
     allowed_hosts: Optional[List[str]] = None,
     collector: Optional[CommandDataCollector] = None,
+    graph_store: Optional[GraphStore] = None,
 ) -> FastAPI:
     session_token = token or secrets.token_urlsafe(24)
     repository = SQLiteSnapshotRepository(knowledge_db, local_db)
     search_index = SQLiteSearchIndex(knowledge_db, local_db)
-    graph_store = SQLiteGraphStore(
+    graph_store = graph_store or SQLiteGraphStore(
         graph_db or str(Path(knowledge_db).with_name("graph.db"))
     )
     live_collector = collector or LiveCommandCollector()

@@ -8,11 +8,11 @@ from knowgraph import __version__
 from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.application.service import CommandProcessingService
 from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
+from knowgraph.infrastructure.graph_store_factory import create_graph_store
 from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
 from knowgraph.infrastructure.pack_reader import read_pack
 from knowgraph.infrastructure.search_index import SQLiteSearchIndex
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
-from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
 from knowgraph.interfaces.http_api import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -51,6 +51,7 @@ def run_serve(args) -> None:
         web_root=web_root,
         token=args.token,
         allowed_hosts=[f"{args.host}:{args.port}", f"localhost:{args.port}"],
+        graph_store=create_graph_store(args.graph_db, args.graph_engine),
     )
     print(f"knowGraph API running at http://{args.host}:{args.port}", flush=True)
     print(f"Session token: {app.state.token}", flush=True)
@@ -80,7 +81,7 @@ def run_show(args) -> None:
 def run_graph_rebuild(args) -> None:
     repository = SQLiteSnapshotRepository(args.knowledge_db)
     snapshots = repository.load_all_snapshots()
-    store = SQLiteGraphStore(args.graph_db)
+    store = create_graph_store(args.graph_db, args.graph_engine)
     store.rebuild(snapshots)
     info = store.engine_info()
     info.update({"commands": str(len(snapshots)), "graph_db": args.graph_db})
@@ -138,7 +139,7 @@ def run_status(args) -> None:
         "commands": service.list_persisted_commands(),
         "neo4j": service.neo4j_status(),
         "knowledge": SQLiteSnapshotRepository(args.knowledge_db).load_meta(),
-        "graph": SQLiteGraphStore(args.graph_db).engine_info(),
+        "graph": create_graph_store(args.graph_db, args.graph_engine).engine_info(),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
@@ -168,11 +169,13 @@ def run_sync_neo4j(args) -> None:
 
 
 def run_db_rebuild(args) -> None:
+    graph_store = create_graph_store(args.graph_db, args.graph_engine)
     result = rebuild_from_legacy(
         legacy_db_path=args.legacy_db,
         knowledge_db_path=args.knowledge_db,
-        graph_db_path=args.graph_db,
+        graph_store=graph_store,
     )
+    result["graph_db"] = args.graph_db
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -182,7 +185,7 @@ def run_pack_install(args) -> None:
         meta,
         snapshots,
         SQLiteSnapshotRepository(args.knowledge_db),
-        SQLiteGraphStore(args.graph_db),
+        create_graph_store(args.graph_db, args.graph_engine),
     )
     result.update({"knowledge_db": args.knowledge_db, "graph_db": args.graph_db})
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -192,7 +195,9 @@ def run_pack_update(args) -> None:
     repository = SQLiteSnapshotRepository(args.knowledge_db)
     previous_version = repository.load_meta().get("pack_version", "")
     meta, snapshots = read_pack(args.pack_dir)
-    result = install_knowledge_pack(meta, snapshots, repository, SQLiteGraphStore(args.graph_db))
+    result = install_knowledge_pack(
+        meta, snapshots, repository, create_graph_store(args.graph_db, args.graph_engine)
+    )
     result.update(
         {
             "previous_pack_version": previous_version,
@@ -218,6 +223,12 @@ def main() -> None:
         serve_command.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
         serve_command.add_argument("--local-db", default=DEFAULT_LOCAL_DB, help="Writable local database path")
         serve_command.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Graph database path")
+        serve_command.add_argument(
+            "--graph-engine",
+            choices=["auto", "sqlite", "kuzu"],
+            default=None,
+            help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
+        )
         serve_command.add_argument(
             "--token", default=None, help="Fixed session token (default: random per start)"
         )
@@ -269,6 +280,12 @@ def main() -> None:
     status.add_argument("--db-path", default="data/knowgraph.db", help="Legacy SQLite database path")
     status.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
     status.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Graph database path")
+    status.add_argument(
+        "--graph-engine",
+        choices=["auto", "sqlite", "kuzu"],
+        default=None,
+        help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
+    )
     status.set_defaults(func=run_status)
 
     configure_neo4j = subparsers.add_parser(
@@ -293,6 +310,12 @@ def main() -> None:
     db_rebuild.add_argument("--legacy-db", default="data/knowgraph.db", help="Legacy SQLite database path")
     db_rebuild.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Output knowledge database path")
     db_rebuild.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path")
+    db_rebuild.add_argument(
+        "--graph-engine",
+        choices=["auto", "sqlite", "kuzu"],
+        default=None,
+        help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
+    )
     db_rebuild.set_defaults(func=run_db_rebuild)
 
     graph = subparsers.add_parser("graph", help="Graph maintenance commands")
@@ -300,6 +323,12 @@ def main() -> None:
     graph_rebuild = graph_subparsers.add_parser("rebuild", help="Rebuild graph.db from installed snapshots")
     graph_rebuild.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
     graph_rebuild.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path")
+    graph_rebuild.add_argument(
+        "--graph-engine",
+        choices=["auto", "sqlite", "kuzu"],
+        default=None,
+        help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
+    )
     graph_rebuild.set_defaults(func=run_graph_rebuild)
 
     pack = subparsers.add_parser("pack", help="Knowledge pack commands")
@@ -315,6 +344,12 @@ def main() -> None:
         )
         pack_command.add_argument(
             "--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path"
+        )
+        pack_command.add_argument(
+            "--graph-engine",
+            choices=["auto", "sqlite", "kuzu"],
+            default=None,
+            help="Graph engine (default: KNOWGRAPH_GRAPH_ENGINE or auto)",
         )
         pack_command.set_defaults(func=handler)
 
