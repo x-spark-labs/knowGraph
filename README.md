@@ -187,6 +187,18 @@ knowgraph graph rebuild
 
 All `/api/*` routes require the session token (`X-KnowGraph-Token` header or `Authorization: Bearer`); mutating routes are POST-only (for example `/api/refresh/{name}`). OpenAPI docs are available at `/docs` when the service runs.
 
+### Frontend
+
+前端是独立工程（Vite + React + TypeScript）：
+
+```bash
+cd frontend
+npm install
+npm run dev      # dev server with /api proxy to 127.0.0.1:8000
+npm run build    # typecheck + production build, served by knowgraph serve
+npm run e2e      # Playwright smoke tests (requires an installed knowledge pack)
+```
+
 ### Knowledge Pack
 
 离线知识包由 `build/` 下的流水线生成（构建需要本地 tldr-pages 克隆）：

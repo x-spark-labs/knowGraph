@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from knowgraph import __version__
 from knowgraph.application.ports import CommandDataCollector
@@ -193,10 +194,16 @@ def create_app(
             raise _error(400, "refresh_failed", str(exc)) from exc
         return snapshot.model_dump(mode="json")
 
+    @router.get("/refresh/{name}", include_in_schema=False)
+    def refresh_get_not_allowed(name: str) -> None:
+        raise _error(405, "method_not_allowed", f"POST /api/refresh/{name}")
+
     app.include_router(router)
 
-    @app.get("/", response_class=PlainTextResponse)
-    def index():
+    if web_root is not None and (Path(web_root) / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=Path(web_root) / "assets"), name="assets")
+
+    def _serve_index() -> PlainTextResponse:
         if web_root is None:
             return PlainTextResponse("knowGraph API. See /docs for OpenAPI.", media_type="text/plain")
         index_path = Path(web_root) / "index.html"
@@ -210,10 +217,15 @@ def create_app(
             html = script + html
         return PlainTextResponse(html, media_type="text/html")
 
-    @app.get("/index.html", include_in_schema=False)
-    def index_file():
-        if web_root is None or not (Path(web_root) / "index.html").exists():
-            raise _error(404, "not_found", "index.html missing")
-        return FileResponse(Path(web_root) / "index.html", media_type="text/html")
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise _error(404, "not_found", full_path)
+        if web_root is not None and full_path:
+            root = Path(web_root).resolve()
+            candidate = (root / full_path).resolve()
+            if root in candidate.parents and candidate.is_file():
+                return FileResponse(candidate)
+        return _serve_index()
 
     return app

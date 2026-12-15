@@ -37,11 +37,18 @@ def build_service(db_path: str) -> CommandProcessingService:
 def run_serve(args) -> None:
     import uvicorn
 
+    if args.web_root:
+        web_root = Path(args.web_root)
+    else:
+        web_root = PROJECT_ROOT / "frontend" / "dist"
+        if not (web_root / "index.html").exists():
+            web_root = PROJECT_ROOT / "web"
+
     app = create_app(
         knowledge_db=args.knowledge_db,
         local_db=args.local_db,
         graph_db=args.graph_db,
-        web_root=PROJECT_ROOT / "web",
+        web_root=web_root,
         token=args.token,
         allowed_hosts=[f"{args.host}:{args.port}", f"localhost:{args.port}"],
     )
@@ -213,6 +220,9 @@ def main() -> None:
         serve_command.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Graph database path")
         serve_command.add_argument(
             "--token", default=None, help="Fixed session token (default: random per start)"
+        )
+        serve_command.add_argument(
+            "--web-root", default=None, help="Directory containing the built frontend (index.html)"
         )
         serve_command.add_argument("--db-path", help=argparse.SUPPRESS)
         serve_command.set_defaults(func=run_serve)

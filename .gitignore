@@ -61,6 +61,12 @@ data/*.db-shm
 build/corpus/
 dist/
 
+# Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+
 # Internal design docs (local only, never published)
 /docs/architecture.md
 /docs/adr-*.md
