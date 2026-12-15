@@ -214,6 +214,16 @@ class SQLiteSnapshotRepository:
             connection.execute(_LOCAL_UPSERT_SQL, _snapshot_row(snapshot))
             connection.commit()
 
+    def rebuild_knowledge(self, snapshots: List[CommandSnapshot], meta: Dict) -> None:
+        extra_meta = {str(key): str(value) for key, value in (meta or {}).items()}
+        self.build_knowledge_db(
+            self.knowledge_db_path,
+            snapshots,
+            pack_version=str((meta or {}).get("pack_version", "")),
+            corpus_hash=str((meta or {}).get("corpus_hash", "")),
+            extra_meta=extra_meta,
+        )
+
     def load_snapshot(self, name: str) -> Optional[CommandSnapshot]:
         knowledge = self._load_one(self.knowledge_db_path, "snapshots", name)
         local = self._load_one(self.local_db_path, "local_snapshots", name) if self.local_db_path else None

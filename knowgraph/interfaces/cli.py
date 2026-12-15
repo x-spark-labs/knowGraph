@@ -4,9 +4,13 @@ import logging
 import os
 from pathlib import Path
 
+from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.application.service import CommandProcessingService
 from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
 from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
+from knowgraph.infrastructure.pack_reader import read_pack
+from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
+from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
 from knowgraph.interfaces.http_api import serve
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -115,6 +119,33 @@ def run_db_rebuild(args) -> None:
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def run_pack_install(args) -> None:
+    meta, snapshots = read_pack(args.pack_dir)
+    result = install_knowledge_pack(
+        meta,
+        snapshots,
+        SQLiteSnapshotRepository(args.knowledge_db),
+        SQLiteGraphStore(args.graph_db),
+    )
+    result.update({"knowledge_db": args.knowledge_db, "graph_db": args.graph_db})
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def run_pack_update(args) -> None:
+    repository = SQLiteSnapshotRepository(args.knowledge_db)
+    previous_version = repository.load_meta().get("pack_version", "")
+    meta, snapshots = read_pack(args.pack_dir)
+    result = install_knowledge_pack(meta, snapshots, repository, SQLiteGraphStore(args.graph_db))
+    result.update(
+        {
+            "previous_pack_version": previous_version,
+            "knowledge_db": args.knowledge_db,
+            "graph_db": args.graph_db,
+        }
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified knowGraph runner.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -183,6 +214,22 @@ def main() -> None:
         "--graph-db", default="data/graph.db", help="Output graph database path"
     )
     db_rebuild.set_defaults(func=run_db_rebuild)
+
+    pack = subparsers.add_parser("pack", help="Knowledge pack commands")
+    pack_subparsers = pack.add_subparsers(dest="pack_command", required=True)
+    for name, handler, help_text in (
+        ("install", run_pack_install, "Install a knowledge pack (meta.json + snapshots.jsonl)"),
+        ("update", run_pack_update, "Update an installed knowledge pack"),
+    ):
+        pack_command = pack_subparsers.add_parser(name, help=help_text)
+        pack_command.add_argument("pack_dir", help="Pack directory to install")
+        pack_command.add_argument(
+            "--knowledge-db", default="data/knowledge.db", help="Output knowledge database path"
+        )
+        pack_command.add_argument(
+            "--graph-db", default="data/graph.db", help="Output graph database path"
+        )
+        pack_command.set_defaults(func=handler)
 
     args = parser.parse_args()
     if args.command == "sync-neo4j" and not args.all and not args.command_names:

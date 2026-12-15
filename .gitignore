@@ -52,6 +52,13 @@ coverage.xml
 cover/
 data/*.db
 
+# Knowledge pack pipeline: track sources, ignore derived corpus and dist
+!/build/
+!/build/*.py
+!/build/*.yaml
+build/corpus/
+dist/
+
 # Internal design docs (local only, never published)
 /docs/architecture.md
 /docs/adr-*.md

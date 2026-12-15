@@ -1,0 +1,181 @@
+pack_version: "2026.12.1"
+schema_version: 1
+family: GNU
+tldr:
+  repo: https://github.com/tldr-pages/tldr
+  license: CC-BY-4.0
+  pages_en: pages/common
+  pages_zh: pages.zh/common
+packages:
+  coreutils:
+    category: File Management
+    commands:
+      - arch
+      - b2sum
+      - base32
+      - base64
+      - basename
+      - cat
+      - chgrp
+      - chmod
+      - chown
+      - cksum
+      - comm
+      - cp
+      - csplit
+      - cut
+      - date
+      - dd
+      - df
+      - dir
+      - dircolors
+      - dirname
+      - du
+      - echo
+      - env
+      - expand
+      - expr
+      - factor
+      - "false"
+      - fmt
+      - fold
+      - groups
+      - head
+      - hostid
+      - id
+      - install
+      - join
+      - link
+      - ln
+      - ls
+      - md5sum
+      - mkdir
+      - mkfifo
+      - mknod
+      - mktemp
+      - mv
+      - nl
+      - nproc
+      - numfmt
+      - od
+      - paste
+      - pathchk
+      - pr
+      - printenv
+      - printf
+      - ptx
+      - pwd
+      - readlink
+      - realpath
+      - rm
+      - rmdir
+      - seq
+      - sha256sum
+      - shred
+      - shuf
+      - sleep
+      - sort
+      - split
+      - stat
+      - stdbuf
+      - stty
+      - sum
+      - sync
+      - tac
+      - tail
+      - tee
+      - test
+      - timeout
+      - touch
+      - tr
+      - "true"
+      - truncate
+      - tsort
+      - tty
+      - uname
+      - unexpand
+      - uniq
+      - unlink
+      - users
+      - wc
+      - who
+      - whoami
+      - "yes"
+  util-linux:
+    category: System Information
+    commands:
+      - cal
+      - chrt
+      - col
+      - column
+      - dmesg
+      - eject
+      - fallocate
+      - findmnt
+      - flock
+      - getopt
+      - hexdump
+      - hwclock
+      - ionice
+      - ipcs
+      - kill
+      - last
+      - logger
+      - losetup
+      - lsblk
+      - lscpu
+      - mcookie
+      - mesg
+      - more
+      - mount
+      - mountpoint
+      - namei
+      - nsenter
+      - rename
+      - renice
+      - rev
+      - script
+      - setsid
+      - su
+      - swapon
+      - taskset
+      - umount
+      - unshare
+      - utmpdump
+      - wdctl
+      - whereis
+      - wipefs
+      - write
+  grep:
+    category: Text Processing
+    commands:
+      - grep
+  sed:
+    category: Text Processing
+    commands:
+      - sed
+  gawk:
+    category: Text Processing
+    commands:
+      - gawk
+  findutils:
+    category: File Management
+    commands:
+      - find
+      - xargs
+  diffutils:
+    category: Text Processing
+    commands:
+      - diff
+      - cmp
+      - sdiff
+      - diff3
+  archivers:
+    category: Archiving
+    commands:
+      - tar
+      - gzip
+      - gunzip
+      - bzip2
+      - xz
+      - zcat

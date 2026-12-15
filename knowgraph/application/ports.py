@@ -76,6 +76,8 @@ class CommandRepository(Protocol):
 
     def delete_snapshot(self, name: str) -> None: ...
 
+    def rebuild_knowledge(self, snapshots: List[CommandSnapshot], meta: Dict) -> None: ...
+
 
 @runtime_checkable
 class SearchIndex(Protocol):

@@ -176,6 +176,18 @@ http://127.0.0.1:8000
 
 但更推荐使用统一入口 `scripts/knowgraph.py` 或 `run/run.sh`。
 
+### Knowledge Pack
+
+离线知识包由 `build/` 下的流水线生成（构建需要本地 tldr-pages 克隆）：
+
+```bash
+python -m build.fetch_corpus --tldr-dir /path/to/tldr-pages
+python -m build.build_pack
+knowgraph pack install dist/knowledge-pack-2026.12.1
+```
+
+`pack update` 用于升级已安装的知识包。
+
 ## Architecture
 
 ### High-Level Flow
