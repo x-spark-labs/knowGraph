@@ -6,6 +6,7 @@ from pathlib import Path
 
 from knowgraph.application.service import CommandProcessingService
 from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
+from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
 from knowgraph.interfaces.http_api import serve
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -105,6 +106,15 @@ def run_sync_neo4j(args) -> None:
         raise SystemExit(1)
 
 
+def run_db_rebuild(args) -> None:
+    result = rebuild_from_legacy(
+        legacy_db_path=args.legacy_db,
+        knowledge_db_path=args.knowledge_db,
+        graph_db_path=args.graph_db,
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified knowGraph runner.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -156,6 +166,23 @@ def main() -> None:
     sync_neo4j.add_argument("--all", action="store_true", help="Sync every persisted command")
     sync_neo4j.add_argument("--db-path", default="data/knowgraph.db", help="SQLite database path")
     sync_neo4j.set_defaults(func=run_sync_neo4j)
+
+    db = subparsers.add_parser("db", help="Database maintenance commands")
+    db_subparsers = db.add_subparsers(dest="db_command", required=True)
+    db_rebuild = db_subparsers.add_parser(
+        "rebuild",
+        help="Rebuild knowledge.db and graph.db from the legacy database",
+    )
+    db_rebuild.add_argument(
+        "--legacy-db", default="data/knowgraph.db", help="Legacy SQLite database path"
+    )
+    db_rebuild.add_argument(
+        "--knowledge-db", default="data/knowledge.db", help="Output knowledge database path"
+    )
+    db_rebuild.add_argument(
+        "--graph-db", default="data/graph.db", help="Output graph database path"
+    )
+    db_rebuild.set_defaults(func=run_db_rebuild)
 
     args = parser.parse_args()
     if args.command == "sync-neo4j" and not args.all and not args.command_names:

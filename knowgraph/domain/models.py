@@ -71,3 +71,59 @@ class CommandAnalysisResult(BaseModel):
     function_calls: List[FunctionCall] = Field(default_factory=list)
     relations: Dict[str, List[str]] = Field(default_factory=dict)
     source_analysis: Optional[SourceCommandAnalysis] = None
+
+
+SNAPSHOT_SCHEMA_VERSION = 1
+
+
+class CommandSnapshot(BaseModel):
+    """Versioned knowledge-pack snapshot for one command.
+
+    `relations` is the single source of truth for command relations; triples
+    are derived at export time and are never persisted.
+    """
+
+    name: str
+    aliases: List[str] = Field(default_factory=list)
+    summary: str = ""
+    description: str = ""
+    description_zh: str = ""
+    usage: str = ""
+    parameters: List[Parameter] = Field(default_factory=list)
+    examples: List[str] = Field(default_factory=list)
+    category: str = "Uncategorized"
+    family: str = "GNU"
+    source_url: str = ""
+    license: str = ""
+    relations: Dict[str, List[str]] = Field(default_factory=dict)
+    source_analysis: Optional[SourceCommandAnalysis] = None
+    schema_version: int = SNAPSHOT_SCHEMA_VERSION
+    pack_version: str = ""
+    analyzer_version: str = ""
+    corpus_hash: str = ""
+
+    @classmethod
+    def from_command(
+        cls,
+        command: Command,
+        relations: Optional[Dict[str, List[str]]] = None,
+        family: str = "GNU",
+        pack_version: str = "",
+        source_analysis: Optional[SourceCommandAnalysis] = None,
+    ) -> "CommandSnapshot":
+        description = command.description
+        return cls(
+            name=command.name,
+            aliases=[],
+            summary=command.metadata.get("summary", description.split("\n", 1)[0][:200]),
+            description=description,
+            description_zh=command.metadata.get("description_zh", ""),
+            usage=command.usage,
+            parameters=command.parameters,
+            examples=command.examples,
+            category=command.category,
+            family=family,
+            relations={key: list(values) for key, values in (relations or {}).items() if values},
+            source_analysis=source_analysis,
+            pack_version=pack_version,
+        )

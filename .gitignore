@@ -50,7 +50,7 @@ coverage.xml
 .hypothesis/
 .pytest_cache/
 cover/
-data/knowgraph.db
+data/*.db
 
 # Translations
 *.mo
