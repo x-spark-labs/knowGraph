@@ -52,6 +52,10 @@ coverage.xml
 cover/
 data/*.db
 
+# Internal design docs (local only, never published)
+/docs/architecture.md
+/docs/adr-*.md
+
 # Translations
 *.mo
 *.pot

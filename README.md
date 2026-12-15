@@ -228,8 +228,6 @@ web/
   index.html           -> graph UI, bilingual display, zoom, pan, node detail
 ```
 
-重构目标架构（知识包、快照存储、嵌入图引擎、多页面 UI）以 `docs/architecture.md` 为准。
-
 ## What Each Layer Does
 
 ### 1. Parsing Layer
