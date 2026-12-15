@@ -176,6 +176,17 @@ http://127.0.0.1:8000
 
 但更推荐使用统一入口 `scripts/knowgraph.py` 或 `run/run.sh`。
 
+### Local API and Search
+
+```bash
+knowgraph serve            # FastAPI on http://127.0.0.1:8000, prints the session token
+knowgraph search "list directory"
+knowgraph show grep
+knowgraph graph rebuild
+```
+
+All `/api/*` routes require the session token (`X-KnowGraph-Token` header or `Authorization: Bearer`); mutating routes are POST-only (for example `/api/refresh/{name}`). OpenAPI docs are available at `/docs` when the service runs.
+
 ### Knowledge Pack
 
 离线知识包由 `build/` 下的流水线生成（构建需要本地 tldr-pages 克隆）：

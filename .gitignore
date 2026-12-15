@@ -51,6 +51,8 @@ coverage.xml
 .pytest_cache/
 cover/
 data/*.db
+data/*.db-wal
+data/*.db-shm
 
 # Knowledge pack pipeline: track sources, ignore derived corpus and dist
 !/build/

@@ -4,16 +4,22 @@ import logging
 import os
 from pathlib import Path
 
+from knowgraph import __version__
 from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.application.service import CommandProcessingService
 from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
 from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
 from knowgraph.infrastructure.pack_reader import read_pack
+from knowgraph.infrastructure.search_index import SQLiteSearchIndex
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
 from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
-from knowgraph.interfaces.http_api import serve
+from knowgraph.interfaces.http_api import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+
+DEFAULT_KNOWLEDGE_DB = "data/knowledge.db"
+DEFAULT_LOCAL_DB = "data/local.db"
+DEFAULT_GRAPH_DB = "data/graph.db"
 
 
 def build_service(db_path: str) -> CommandProcessingService:
@@ -26,6 +32,52 @@ def build_service(db_path: str) -> CommandProcessingService:
         neo4j_password=os.getenv("NEO4J_PASSWORD"),
         neo4j_database=os.getenv("NEO4J_DATABASE", "neo4j"),
     )
+
+
+def run_serve(args) -> None:
+    import uvicorn
+
+    app = create_app(
+        knowledge_db=args.knowledge_db,
+        local_db=args.local_db,
+        graph_db=args.graph_db,
+        web_root=PROJECT_ROOT / "web",
+        token=args.token,
+        allowed_hosts=[f"{args.host}:{args.port}", f"localhost:{args.port}"],
+    )
+    print(f"knowGraph API running at http://{args.host}:{args.port}", flush=True)
+    print(f"Session token: {app.state.token}", flush=True)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+
+
+def run_search(args) -> None:
+    index = SQLiteSearchIndex(args.knowledge_db, args.local_db)
+    hits = index.search(args.query, args.limit)
+    print(
+        json.dumps(
+            [{"name": hit.name, "summary": hit.summary, "score": hit.score} for hit in hits],
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
+def run_show(args) -> None:
+    repository = SQLiteSnapshotRepository(args.knowledge_db, args.local_db)
+    snapshot = repository.load_snapshot(args.name)
+    if snapshot is None:
+        raise SystemExit(f"Command not found: {args.name}")
+    print(json.dumps(snapshot.model_dump(mode="json"), ensure_ascii=False, indent=2))
+
+
+def run_graph_rebuild(args) -> None:
+    repository = SQLiteSnapshotRepository(args.knowledge_db)
+    snapshots = repository.load_all_snapshots()
+    store = SQLiteGraphStore(args.graph_db)
+    store.rebuild(snapshots)
+    info = store.engine_info()
+    info.update({"commands": str(len(snapshots)), "graph_db": args.graph_db})
+    print(json.dumps(info, ensure_ascii=False, indent=2))
 
 
 def run_analyze(args) -> None:
@@ -72,16 +124,14 @@ def run_ingest_command(args) -> None:
     print(f"Known commands: {', '.join(service.list_persisted_commands())}")
 
 
-def run_web(args) -> None:
-    serve(build_service(args.db_path), PROJECT_ROOT / "web", args.host, args.port)
-
-
 def run_status(args) -> None:
     service = build_service(args.db_path)
     payload = {
         "db_path": args.db_path,
         "commands": service.list_persisted_commands(),
         "neo4j": service.neo4j_status(),
+        "knowledge": SQLiteSnapshotRepository(args.knowledge_db).load_meta(),
+        "graph": SQLiteGraphStore(args.graph_db).engine_info(),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
@@ -148,9 +198,39 @@ def run_pack_update(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified knowGraph runner.")
+    parser.add_argument("--version", action="version", version=f"knowGraph {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    analyze = subparsers.add_parser("analyze", help="Analyze a source file and persist it")
+    for name, help_text in (
+        ("serve", "Run the local FastAPI service"),
+        ("web", "Alias for serve (legacy entry)"),
+    ):
+        serve_command = subparsers.add_parser(name, help=help_text)
+        serve_command.add_argument("--host", default="127.0.0.1", help="Bind host")
+        serve_command.add_argument("--port", type=int, default=8000, help="Bind port")
+        serve_command.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
+        serve_command.add_argument("--local-db", default=DEFAULT_LOCAL_DB, help="Writable local database path")
+        serve_command.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Graph database path")
+        serve_command.add_argument(
+            "--token", default=None, help="Fixed session token (default: random per start)"
+        )
+        serve_command.add_argument("--db-path", help=argparse.SUPPRESS)
+        serve_command.set_defaults(func=run_serve)
+
+    search = subparsers.add_parser("search", help="Full-text search over installed snapshots")
+    search.add_argument("query", help="Search query")
+    search.add_argument("--limit", type=int, default=10, help="Maximum number of hits")
+    search.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
+    search.add_argument("--local-db", default=DEFAULT_LOCAL_DB, help="Writable local database path")
+    search.set_defaults(func=run_search)
+
+    show = subparsers.add_parser("show", help="Print a command snapshot as JSON")
+    show.add_argument("name", help="Command name")
+    show.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
+    show.add_argument("--local-db", default=DEFAULT_LOCAL_DB, help="Writable local database path")
+    show.set_defaults(func=run_show)
+
+    analyze = subparsers.add_parser("analyze", help="Analyze a source file and persist it (legacy)")
     analyze.add_argument("source_file", help="Path to a C source file")
     analyze.add_argument("--man-file", help="Optional path to a man-page text file")
     analyze.add_argument("--tldr-file", help="Optional path to a TLDR page text file")
@@ -167,7 +247,7 @@ def main() -> None:
 
     ingest_command = subparsers.add_parser(
         "ingest-command",
-        help="Collect live data for an installed command and persist it",
+        help="Collect live data for an installed command and persist it (legacy)",
     )
     ingest_command.add_argument("command_name", help="Installed command name, for example grep")
     ingest_command.add_argument("--category", help="Optional category override")
@@ -175,14 +255,10 @@ def main() -> None:
     ingest_command.add_argument("--db-path", default="data/knowgraph.db", help="SQLite database path")
     ingest_command.set_defaults(func=run_ingest_command)
 
-    web = subparsers.add_parser("web", help="Run the local web demo")
-    web.add_argument("--db-path", default="data/knowgraph.db", help="SQLite database path")
-    web.add_argument("--host", default="127.0.0.1", help="Bind host")
-    web.add_argument("--port", type=int, default=8000, help="Bind port")
-    web.set_defaults(func=run_web)
-
-    status = subparsers.add_parser("status", help="Show persisted commands and Neo4j config status")
-    status.add_argument("--db-path", default="data/knowgraph.db", help="SQLite database path")
+    status = subparsers.add_parser("status", help="Show databases, commands and Neo4j config status")
+    status.add_argument("--db-path", default="data/knowgraph.db", help="Legacy SQLite database path")
+    status.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
+    status.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Graph database path")
     status.set_defaults(func=run_status)
 
     configure_neo4j = subparsers.add_parser(
@@ -192,7 +268,7 @@ def main() -> None:
     configure_neo4j.add_argument("--env-path", default=".env", help="Environment file path")
     configure_neo4j.set_defaults(func=run_configure_neo4j)
 
-    sync_neo4j = subparsers.add_parser("sync-neo4j", help="Sync persisted commands to Neo4j")
+    sync_neo4j = subparsers.add_parser("sync-neo4j", help="Sync persisted commands to Neo4j (legacy)")
     sync_neo4j.add_argument("command_names", nargs="*", help="Command names to sync")
     sync_neo4j.add_argument("--all", action="store_true", help="Sync every persisted command")
     sync_neo4j.add_argument("--db-path", default="data/knowgraph.db", help="SQLite database path")
@@ -204,16 +280,17 @@ def main() -> None:
         "rebuild",
         help="Rebuild knowledge.db and graph.db from the legacy database",
     )
-    db_rebuild.add_argument(
-        "--legacy-db", default="data/knowgraph.db", help="Legacy SQLite database path"
-    )
-    db_rebuild.add_argument(
-        "--knowledge-db", default="data/knowledge.db", help="Output knowledge database path"
-    )
-    db_rebuild.add_argument(
-        "--graph-db", default="data/graph.db", help="Output graph database path"
-    )
+    db_rebuild.add_argument("--legacy-db", default="data/knowgraph.db", help="Legacy SQLite database path")
+    db_rebuild.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Output knowledge database path")
+    db_rebuild.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path")
     db_rebuild.set_defaults(func=run_db_rebuild)
+
+    graph = subparsers.add_parser("graph", help="Graph maintenance commands")
+    graph_subparsers = graph.add_subparsers(dest="graph_command", required=True)
+    graph_rebuild = graph_subparsers.add_parser("rebuild", help="Rebuild graph.db from installed snapshots")
+    graph_rebuild.add_argument("--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path")
+    graph_rebuild.add_argument("--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path")
+    graph_rebuild.set_defaults(func=run_graph_rebuild)
 
     pack = subparsers.add_parser("pack", help="Knowledge pack commands")
     pack_subparsers = pack.add_subparsers(dest="pack_command", required=True)
@@ -224,10 +301,10 @@ def main() -> None:
         pack_command = pack_subparsers.add_parser(name, help=help_text)
         pack_command.add_argument("pack_dir", help="Pack directory to install")
         pack_command.add_argument(
-            "--knowledge-db", default="data/knowledge.db", help="Output knowledge database path"
+            "--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Output knowledge database path"
         )
         pack_command.add_argument(
-            "--graph-db", default="data/graph.db", help="Output graph database path"
+            "--graph-db", default=DEFAULT_GRAPH_DB, help="Output graph database path"
         )
         pack_command.set_defaults(func=handler)
 

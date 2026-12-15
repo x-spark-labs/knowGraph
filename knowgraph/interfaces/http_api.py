@@ -1,93 +1,219 @@
-import json
-import logging
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+"""FastAPI application for the local knowGraph service.
+
+Security baseline: session token on every /api route, Host and Origin
+validation, side effects only on POST, bound to localhost by default.
+"""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import asdict
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from typing import List, Optional
+from urllib.parse import urlsplit
 
-from knowgraph.application.service import CommandProcessingService
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+
+from knowgraph import __version__
+from knowgraph.application.ports import CommandDataCollector
+from knowgraph.application.refresh import refresh_local_snapshot
+from knowgraph.infrastructure.live_collector import LiveCommandCollector
+from knowgraph.infrastructure.search_index import SQLiteSearchIndex
+from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
+from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
 
 
-class knowGraphHandler(BaseHTTPRequestHandler):
-    service: CommandProcessingService
-    web_root: Path
+def _error(status_code: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
 
-        if path == "/api/commands":
-            self._send_json({"commands": self.service.list_persisted_commands()})
-            return
+def create_app(
+    knowledge_db: str,
+    local_db: Optional[str] = None,
+    graph_db: Optional[str] = None,
+    web_root: Optional[Path] = None,
+    token: Optional[str] = None,
+    allowed_hosts: Optional[List[str]] = None,
+    collector: Optional[CommandDataCollector] = None,
+) -> FastAPI:
+    session_token = token or secrets.token_urlsafe(24)
+    repository = SQLiteSnapshotRepository(knowledge_db, local_db)
+    search_index = SQLiteSearchIndex(knowledge_db, local_db)
+    graph_store = SQLiteGraphStore(
+        graph_db or str(Path(knowledge_db).with_name("graph.db"))
+    )
+    live_collector = collector or LiveCommandCollector()
+    allowed = {host.lower() for host in allowed_hosts} if allowed_hosts else None
 
-        if path.startswith("/api/commands/"):
-            command_name = unquote(path.split("/api/commands/", 1)[1])
-            if command_name.endswith("/graph"):
-                command_name = command_name[: -len("/graph")]
-                graph = self.service.build_graph_view(command_name)
-                if graph is None:
-                    self._send_json({"error": "Command not found"}, status=404)
-                    return
-                self._send_json(graph)
-                return
-            if command_name.endswith("/neo4j-sync"):
-                command_name = command_name[: -len("/neo4j-sync")]
-                result = self.service.sync_command_to_neo4j(command_name)
-                self._send_json(result, status=200 if result.get("ok") else 400)
-                return
-            if command_name.endswith("/live-ingest"):
-                command_name = command_name[: -len("/live-ingest")]
-                try:
-                    document = self.service.ingest_live_command(command_name)
-                except Exception as exc:
-                    self._send_json({"error": "Command ingest failed", "detail": str(exc)}, status=400)
-                    return
-                self._send_json(document.model_dump())
-                return
-            document = self.service.get_persisted_graph_document(command_name)
-            if document is None:
-                self._send_json({"error": "Command not found"}, status=404)
-                return
-            self._send_json(document.model_dump())
-            return
+    app = FastAPI(title="knowGraph", version=__version__)
+    app.state.token = session_token
 
-        if path == "/api/meta":
-            self._send_json({"neo4j": self.service.neo4j_status()})
-            return
+    @app.middleware("http")
+    async def validate_host_and_origin(request: Request, call_next):
+        if allowed is not None:
+            host = request.headers.get("host", "").lower()
+            if host and host not in allowed:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": {"code": "invalid_host", "message": f"host not allowed: {host}"}},
+                )
+            origin = request.headers.get("origin")
+            if origin:
+                origin_host = urlsplit(origin).netloc.lower()
+                if origin_host not in allowed:
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "error": {
+                                "code": "invalid_origin",
+                                "message": f"origin not allowed: {origin_host}",
+                            }
+                        },
+                    )
+        return await call_next(request)
 
-        if path in {"/", "/index.html"}:
-            content = (self.web_root / "index.html").read_text(encoding="utf-8")
-            self._send_text(content, "text/html; charset=utf-8")
-            return
+    @app.exception_handler(HTTPException)
+    async def _http_error(_request: Request, exc: HTTPException):
+        detail = exc.detail
+        if isinstance(detail, dict) and "code" in detail:
+            payload = {"error": detail}
+        else:
+            payload = {"error": {"code": "http_error", "message": str(detail)}}
+        return JSONResponse(status_code=exc.status_code, content=payload)
 
-        self._send_json({"error": "Not found"}, status=404)
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={"error": {"code": "validation_error", "message": str(exc.errors())}},
+        )
 
-    def log_message(self, format, *args):
+    def require_token(
+        x_knowgraph_token: Optional[str] = Header(default=None),
+        authorization: Optional[str] = Header(default=None),
+    ) -> None:
+        supplied = x_knowgraph_token or ""
+        if not supplied and authorization and authorization.lower().startswith("bearer "):
+            supplied = authorization[7:].strip()
+        if not supplied or not secrets.compare_digest(supplied, session_token):
+            raise _error(401, "unauthorized", "missing or invalid session token")
+
+    router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+
+    @router.get("/meta")
+    def meta() -> dict:
+        return {
+            "name": "knowGraph",
+            "version": __version__,
+            "pack": repository.load_meta(),
+            "graph": graph_store.engine_info(),
+            "token_required": True,
+        }
+
+    @router.get("/commands")
+    def list_commands() -> dict:
+        return {"commands": repository.list_commands()}
+
+    @router.get("/commands/{name}")
+    def get_command(name: str) -> dict:
+        snapshot = repository.load_snapshot(name)
+        if snapshot is None:
+            raise _error(404, "command_not_found", name)
+        return snapshot.model_dump(mode="json")
+
+    @router.get("/search")
+    def search(q: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=50)) -> dict:
+        hits = search_index.search(q, limit)
+        return {
+            "query": q,
+            "hits": [{"name": hit.name, "summary": hit.summary, "score": hit.score} for hit in hits],
+        }
+
+    @router.get("/suggest")
+    def suggest(prefix: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=50)) -> dict:
+        return {"prefix": prefix, "suggestions": search_index.suggest(prefix, limit)}
+
+    @router.get("/graph/neighborhood/{name}")
+    def neighborhood(
+        name: str,
+        depth: int = Query(default=1, ge=1, le=3),
+        edge_types: Optional[str] = Query(default=None, description="Comma-separated edge kinds"),
+    ) -> dict:
+        kinds = [kind.strip() for kind in edge_types.split(",") if kind.strip()] if edge_types else None
+        result = graph_store.neighborhood(name, depth=depth, edge_types=kinds)
+        if not result.nodes:
+            raise _error(404, "command_not_found", name)
+        return {"nodes": [asdict(node) for node in result.nodes], "edges": [asdict(edge) for edge in result.edges]}
+
+    @router.get("/commands/{name}/graph")
+    def command_graph(name: str, depth: int = Query(default=1, ge=1, le=3)) -> dict:
+        result = graph_store.neighborhood(name, depth=depth)
+        if not result.nodes:
+            raise _error(404, "command_not_found", name)
+        return {
+            "command": name,
+            "nodes": [asdict(node) for node in result.nodes],
+            "edges": [asdict(edge) for edge in result.edges],
+        }
+
+    @router.get("/graph/path")
+    def graph_path(
+        source: str = Query(min_length=1),
+        target: str = Query(min_length=1),
+        max_depth: int = Query(default=4, ge=1, le=6),
+    ) -> dict:
+        result = graph_store.shortest_path(source, target, max_depth=max_depth)
+        payload = asdict(result)
+        if not result.found:
+            raise _error(404, "path_not_found", f"{source} -> {target}")
+        return payload
+
+    @router.get("/graph/pipelines/{name}")
+    def graph_pipelines(name: str, limit: int = Query(default=5, ge=1, le=20)) -> dict:
+        return {"pipelines": [asdict(pipeline) for pipeline in graph_store.pipelines(name, limit=limit)]}
+
+    @router.get("/graph/alternatives/{name}")
+    def graph_alternatives(name: str) -> dict:
+        return {"alternatives": [asdict(alternative) for alternative in graph_store.alternatives(name)]}
+
+    @router.get("/graph/clusters")
+    def graph_clusters(by: str = Query(default="category", pattern="^(category|family)$")) -> dict:
+        return {"clusters": [asdict(cluster) for cluster in graph_store.clusters(by=by)]}
+
+    @router.post("/refresh/{name}")
+    def refresh(name: str) -> dict:
+        base = repository.load_snapshot(name)
         try:
-            logging.info("%s - %s", self.client_address[0], format % args)
-        except Exception:
-            pass
+            snapshot = refresh_local_snapshot(name, live_collector, repository, base)
+        except RuntimeError as exc:
+            raise _error(400, "local_db_not_configured", str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - collector failures are user errors here
+            raise _error(400, "refresh_failed", str(exc)) from exc
+        return snapshot.model_dump(mode="json")
 
-    def _send_json(self, payload, status=200):
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+    app.include_router(router)
 
-    def _send_text(self, payload: str, content_type: str, status=200):
-        data = payload.encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+    @app.get("/", response_class=PlainTextResponse)
+    def index():
+        if web_root is None:
+            return PlainTextResponse("knowGraph API. See /docs for OpenAPI.", media_type="text/plain")
+        index_path = Path(web_root) / "index.html"
+        if not index_path.exists():
+            raise _error(404, "not_found", "index.html missing")
+        html = index_path.read_text(encoding="utf-8")
+        script = f'<script>window.__KNOWGRAPH_TOKEN__ = "{session_token}";</script>'
+        if "</head>" in html:
+            html = html.replace("</head>", f"  {script}\n</head>", 1)
+        else:
+            html = script + html
+        return PlainTextResponse(html, media_type="text/html")
 
+    @app.get("/index.html", include_in_schema=False)
+    def index_file():
+        if web_root is None or not (Path(web_root) / "index.html").exists():
+            raise _error(404, "not_found", "index.html missing")
+        return FileResponse(Path(web_root) / "index.html", media_type="text/html")
 
-def serve(service: CommandProcessingService, web_root: Path, host: str, port: int) -> None:
-    handler = knowGraphHandler
-    handler.service = service
-    handler.web_root = web_root
-    server = ThreadingHTTPServer((host, port), handler)
-    print(f"knowGraph demo running at http://{host}:{port}")
-    server.serve_forever()
+    return app
