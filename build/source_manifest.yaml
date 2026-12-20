@@ -1,0 +1,59 @@
+pack_version: "2026.12.1"
+packages:
+  grep:
+    version: "3.11"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/grep/grep-3.11.tar.xz"
+    commands:
+      grep: ["src/*.c", "src/*.h"]
+  sed:
+    version: "4.9"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/sed/sed-4.9.tar.xz"
+    commands:
+      sed: ["sed/*.c", "sed/*.h"]
+  findutils:
+    version: "4.10.0"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/findutils/findutils-4.10.0.tar.xz"
+    commands:
+      find: ["find/*.c", "find/*.h"]
+      xargs: ["xargs/*.c", "xargs/*.h"]
+  diffutils:
+    version: "3.10"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/diffutils/diffutils-3.10.tar.xz"
+    commands:
+      diff: ["src/*.c", "src/*.h"]
+      cmp: ["src/*.c", "src/*.h"]
+      sdiff: ["src/*.c", "src/*.h"]
+      diff3: ["src/*.c", "src/*.h"]
+  gawk:
+    version: "5.3.1"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/gawk/gawk-5.3.1.tar.xz"
+    commands:
+      gawk: ["*.c", "*.h", "support/*.c", "support/*.h"]
+  coreutils:
+    version: "9.5"
+    url: "https://mirrors.tuna.tsinghua.edu.cn/gnu/coreutils/coreutils-9.5.tar.xz"
+    commands:
+      ls: ["src/ls.c"]
+      cp: ["src/cp.c"]
+      mv: ["src/mv.c"]
+      cat: ["src/cat.c"]
+      sort: ["src/sort.c"]
+      uniq: ["src/uniq.c"]
+      head: ["src/head.c"]
+      tail: ["src/tail.c"]
+      wc: ["src/wc.c"]
+      cut: ["src/cut.c"]
+      tr: ["src/tr.c"]
+      tee: ["src/tee.c"]
+      echo: ["src/echo.c"]
+      printf: ["src/printf.c"]
+      df: ["src/df.c"]
+      du: ["src/du.c"]
+      stat: ["src/stat.c"]
+      touch: ["src/touch.c"]
+      mkdir: ["src/mkdir.c"]
+      rm: ["src/rm.c"]
+      ln: ["src/ln.c"]
+      chmod: ["src/chmod.c"]
+      chown: ["src/chown.c"]
+      date: ["src/date.c"]

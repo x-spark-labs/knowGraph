@@ -31,7 +31,9 @@ def collect_units(command_dir: Path) -> List[Tuple[str, str]]:
 
 def _source_hash(sources_dir: Path) -> str:
     digest = hashlib.sha256()
-    for command_dir in sorted(path for path in sources_dir.iterdir() if path.is_dir()):
+    for command_dir in sorted(
+        path for path in sources_dir.iterdir() if path.is_dir() and not path.name.startswith(".")
+    ):
         for path in sorted(command_dir.rglob("*")):
             if path.is_file() and path.suffix in {".c", ".h"}:
                 digest.update(path.relative_to(sources_dir).as_posix().encode("utf-8"))
@@ -50,14 +52,19 @@ def build_deep_pack(
     wanted = set(commands) if commands else None
 
     entries: List[SourceCommandAnalysis] = []
-    for command_dir in sorted(path for path in sources_path.iterdir() if path.is_dir()):
+    for command_dir in sorted(
+        path for path in sources_path.iterdir() if path.is_dir() and not path.name.startswith(".")
+    ):
         name = command_dir.name
         if wanted is not None and name not in wanted:
             continue
         units = collect_units(command_dir)
         if not units:
             continue
-        entries.append(analyzer.analyze_sources(units, command_name=name))
+        analysis = analyzer.analyze_sources(units, command_name=name)
+        for function in analysis.primary_functions + analysis.secondary_functions:
+            function.body = ""
+        entries.append(analysis)
     entries.sort(key=lambda entry: entry.command_name)
 
     lines = [

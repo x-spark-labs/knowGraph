@@ -225,15 +225,25 @@ knowgraph pack install dist/knowledge-pack-2026.12.1
 
 ### Source Deep Pack
 
-可选的源码深度包把 tree-sitter 解析结果（函数与调用链）合并进已安装的快照：
+可选的源码深度包把 tree-sitter 解析结果（函数与调用链）合并进已安装的快照。语料可以来自固定清单的 GNU 源码包（清华镜像，33 个命令），也可以手工放置到 `build/sources/<command>/`：
 
 ```bash
-mkdir -p build/sources/grep && cp samples/grep.c build/sources/grep/
-python -m build.build_deep_pack --sources-dir build/sources
+python -m build.fetch_sources          # grep/sed/findutils/diffutils/gawk/coreutils
+python -m build.build_deep_pack
 knowgraph deep install dist/deep-pack-2026.12.1
 ```
 
-装包后命令详情页会出现"源码结构"区块；语料目录布局为 `build/sources/<command>/`，支持 .c 与 .h 混合分析。
+装包后命令详情页会出现"源码结构"区块；支持 .c 与 .h 混合的跨文件分析。
+
+### Desktop Binary
+
+```bash
+cd frontend && npm run build && cd ..
+pip install pyinstaller
+python packaging/build_binary.py       # dist/installer/knowgraph/
+```
+
+独立二进制的构建配置在 `packaging/`，三平台产物由 `.github/workflows/build-installers.yml` 在 GitHub Actions 中生成；macOS 实测包体约 46MB，内嵌前端与 Kùzu 图引擎。
 
 ## Architecture
 
@@ -387,6 +397,14 @@ data/knowgraph.db
 ## Neo4j
 
 Neo4j 是可选项；不安装也可以完整使用 SQLite 和本地 Web UI。
+
+知识包快照可以直接导出到 Neo4j（参数化 Cypher，标签与关系类型白名单）：
+
+```bash
+knowgraph export neo4j --knowledge-db data/knowledge.db
+```
+
+连接信息取自 `.env` 的 `NEO4J_*` 变量，也可用 `--url/--username/--password/--database` 覆盖。旧的 `sync-neo4j` 命令仅用于遗留 SQLite 图文档。
 
 `run/run.sh` 会优先检测本机 Neo4j。如果 `http://127.0.0.1:7474` 不可访问，脚本会按当前系统尝试安装并启动 Neo4j：
 

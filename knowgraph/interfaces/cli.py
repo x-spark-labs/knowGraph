@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 from knowgraph import __version__
@@ -12,6 +13,7 @@ from knowgraph.config import PROJECT_ROOT, ensure_neo4j_env, load_env_file
 from knowgraph.infrastructure.deep_pack_reader import read_deep_pack
 from knowgraph.infrastructure.graph_store_factory import create_graph_store
 from knowgraph.infrastructure.legacy_migration import rebuild_from_legacy
+from knowgraph.infrastructure.neo4j_exporter import Neo4jExporter
 from knowgraph.infrastructure.pack_reader import read_pack
 from knowgraph.infrastructure.search_index import SQLiteSearchIndex
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
@@ -36,15 +38,20 @@ def build_service(db_path: str) -> CommandProcessingService:
     )
 
 
+def _default_web_root() -> Path:
+    if getattr(sys, "frozen", False):
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        return bundle_root / "web"
+    frontend_dist = PROJECT_ROOT / "frontend" / "dist"
+    if (frontend_dist / "index.html").exists():
+        return frontend_dist
+    return PROJECT_ROOT / "web"
+
+
 def run_serve(args) -> None:
     import uvicorn
 
-    if args.web_root:
-        web_root = Path(args.web_root)
-    else:
-        web_root = PROJECT_ROOT / "frontend" / "dist"
-        if not (web_root / "index.html").exists():
-            web_root = PROJECT_ROOT / "web"
+    web_root = Path(args.web_root) if args.web_root else _default_web_root()
 
     app = create_app(
         knowledge_db=args.knowledge_db,
@@ -223,6 +230,22 @@ def run_deep_install(args) -> None:
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def run_export_neo4j(args) -> None:
+    load_env_file()
+    repository = SQLiteSnapshotRepository(args.knowledge_db)
+    snapshots = repository.load_all_snapshots()
+    exporter = Neo4jExporter(
+        url=args.url or os.getenv("NEO4J_URL"),
+        username=args.username or os.getenv("NEO4J_USERNAME"),
+        password=args.password or os.getenv("NEO4J_PASSWORD"),
+        database=args.database or os.getenv("NEO4J_DATABASE", "neo4j"),
+    )
+    result = exporter.export(snapshots)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result.get("ok"):
+        raise SystemExit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified knowGraph runner.")
     parser.add_argument("--version", action="version", version=f"knowGraph {__version__}")
@@ -378,6 +401,22 @@ def main() -> None:
         "--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path"
     )
     deep_install.set_defaults(func=run_deep_install)
+
+    export = subparsers.add_parser(
+        "export", help="Export installed snapshots to external graph databases"
+    )
+    export_subparsers = export.add_subparsers(dest="export_target", required=True)
+    export_neo4j = export_subparsers.add_parser(
+        "neo4j", help="Export snapshots to Neo4j over its HTTP API"
+    )
+    export_neo4j.add_argument(
+        "--knowledge-db", default=DEFAULT_KNOWLEDGE_DB, help="Knowledge database path"
+    )
+    export_neo4j.add_argument("--url", help="Neo4j HTTP URL (default: NEO4J_URL)")
+    export_neo4j.add_argument("--username", help="Neo4j username (default: NEO4J_USERNAME)")
+    export_neo4j.add_argument("--password", help="Neo4j password (default: NEO4J_PASSWORD)")
+    export_neo4j.add_argument("--database", help="Neo4j database (default: NEO4J_DATABASE or neo4j)")
+    export_neo4j.set_defaults(func=run_export_neo4j)
 
     args = parser.parse_args()
     if args.command == "sync-neo4j" and not args.all and not args.command_names:
