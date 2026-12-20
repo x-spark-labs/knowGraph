@@ -1,0 +1,24 @@
+slug: network
+title:
+  zh: 网络连接
+  en: Networking
+hint:
+  zh: 下载、登录与连通性检查
+  en: Download, connect and test reachability
+items:
+  - command: 'curl -sS https://example.com -o out.html'
+    note:
+      zh: 静默下载页面并显示错误
+      en: Download a page quietly with errors shown
+  - command: 'ssh user@host'
+    note:
+      zh: 登录远程主机
+      en: Log in to a remote host
+  - command: 'scp file user@host:/path/'
+    note:
+      zh: 拷贝文件到远程主机
+      en: Copy a file to a remote host
+  - command: 'ping -c 4 example.com'
+    note:
+      zh: 检查连通性
+      en: Check reachability

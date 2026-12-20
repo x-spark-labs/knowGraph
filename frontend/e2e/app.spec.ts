@@ -43,3 +43,9 @@ test("language toggle switches navigation", async ({ page }) => {
   await page.getByRole("button", { name: "中文" }).click();
   await expect(firstNav).toHaveText("首页");
 });
+
+test("cheat sheets are served from the knowledge pack", async ({ page }) => {
+  await page.goto("/cheatsheets");
+  await expect(page.getByRole("heading", { name: "日志排查" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "复制" }).first()).toBeVisible();
+});

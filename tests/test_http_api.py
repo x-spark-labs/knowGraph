@@ -10,6 +10,15 @@ from knowgraph.interfaces.http_api import create_app
 
 TOKEN = "test-token"
 
+CHEATSHEET = {
+    "slug": "logs",
+    "title": {"zh": "日志排查", "en": "Log triage"},
+    "hint": {"zh": "找错误", "en": "Find errors"},
+    "items": [
+        {"command": "grep -n ERROR app.log", "note": {"zh": "定位错误", "en": "Find errors"}}
+    ],
+}
+
 
 def build_snapshots() -> list[CommandSnapshot]:
     return [
@@ -63,7 +72,9 @@ def build_app(tmp_path: Path, collector=None, allowed_hosts=("testserver",), web
     local = tmp_path / "local.db"
     graph = tmp_path / "graph.db"
     snapshots = build_snapshots()
-    SQLiteSnapshotRepository.build_knowledge_db(knowledge, snapshots, pack_version="test-pack")
+    SQLiteSnapshotRepository.build_knowledge_db(
+        knowledge, snapshots, pack_version="test-pack", cheatsheets=[CHEATSHEET]
+    )
     SQLiteGraphStore(str(graph)).rebuild(snapshots)
     app = create_app(
         knowledge_db=str(knowledge),
@@ -125,6 +136,19 @@ def test_snapshot_detail_and_errors(tmp_path: Path):
     missing = test_client.get("/api/commands/nope", headers=auth())
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "command_not_found"
+
+
+def test_cheatsheet_endpoints(tmp_path: Path):
+    test_client = client(tmp_path)
+    sheets = test_client.get("/api/cheatsheets", headers=auth()).json()["cheatsheets"]
+    assert [sheet["slug"] for sheet in sheets] == ["logs"]
+
+    detail = test_client.get("/api/cheatsheets/logs", headers=auth()).json()
+    assert detail["title"]["zh"] == "日志排查"
+
+    missing = test_client.get("/api/cheatsheets/nope", headers=auth())
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "cheatsheet_not_found"
 
 
 def test_graph_endpoints(tmp_path: Path):

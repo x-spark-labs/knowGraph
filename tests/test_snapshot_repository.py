@@ -39,7 +39,7 @@ def test_knowledge_round_trip(tmp_path: Path):
     meta = repository.load_meta()
     assert meta["pack_version"] == "v1"
     assert meta["corpus_hash"] == "abc"
-    assert meta["schema_version"] == "1"
+    assert meta["schema_version"] == "2"
     assert meta["command_count"] == "2"
 
 

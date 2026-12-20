@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -11,7 +12,7 @@ from typing import Dict, Iterator, List, Optional
 
 from knowgraph.domain.models import CommandSnapshot
 
-KNOWLEDGE_SCHEMA_VERSION = 1
+KNOWLEDGE_SCHEMA_VERSION = 2
 LOCAL_SCHEMA_VERSION = 1
 
 _KNOWLEDGE_TABLES = """
@@ -47,6 +48,10 @@ END;
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cheatsheets (
+    slug TEXT PRIMARY KEY,
+    json TEXT NOT NULL
 );
 """
 
@@ -171,6 +176,7 @@ class SQLiteSnapshotRepository:
         pack_version: str = "",
         corpus_hash: str = "",
         extra_meta: Optional[Dict[str, str]] = None,
+        cheatsheets: Optional[List[Dict]] = None,
     ) -> None:
         path = Path(db_path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,16 +185,24 @@ class SQLiteSnapshotRepository:
             if candidate.exists():
                 candidate.unlink()
 
+        cheatsheet_rows = [
+            (str(sheet.get("slug", "")), json.dumps(sheet, ensure_ascii=False, sort_keys=True))
+            for sheet in sorted(cheatsheets or [], key=lambda item: str(item.get("slug", "")))
+        ]
         connection = sqlite3.connect(temporary)
         try:
             connection.executescript(_KNOWLEDGE_TABLES)
             connection.executemany(_INSERT_SQL, [_snapshot_row(snapshot) for snapshot in snapshots])
+            connection.executemany(
+                "INSERT OR REPLACE INTO cheatsheets(slug, json) VALUES(?, ?)", cheatsheet_rows
+            )
             meta = {
                 "schema_version": str(KNOWLEDGE_SCHEMA_VERSION),
                 "pack_version": pack_version,
                 "corpus_hash": corpus_hash,
                 "created_at": _utc_now(),
                 "command_count": str(len(snapshots)),
+                "cheatsheet_count": str(len(cheatsheet_rows)),
             }
             meta.update(extra_meta or {})
             connection.executemany(
@@ -214,7 +228,12 @@ class SQLiteSnapshotRepository:
             connection.execute(_LOCAL_UPSERT_SQL, _snapshot_row(snapshot))
             connection.commit()
 
-    def rebuild_knowledge(self, snapshots: List[CommandSnapshot], meta: Dict) -> None:
+    def rebuild_knowledge(
+        self,
+        snapshots: List[CommandSnapshot],
+        meta: Dict,
+        cheatsheets: Optional[List[Dict]] = None,
+    ) -> None:
         extra_meta = {str(key): str(value) for key, value in (meta or {}).items()}
         self.build_knowledge_db(
             self.knowledge_db_path,
@@ -222,7 +241,32 @@ class SQLiteSnapshotRepository:
             pack_version=str((meta or {}).get("pack_version", "")),
             corpus_hash=str((meta or {}).get("corpus_hash", "")),
             extra_meta=extra_meta,
+            cheatsheets=cheatsheets,
         )
+
+    def list_cheatsheets(self) -> List[Dict]:
+        if not self.knowledge_db_path.exists():
+            return []
+        try:
+            with _connect(self.knowledge_db_path, readonly=True) as connection:
+                rows = connection.execute(
+                    "SELECT json FROM cheatsheets ORDER BY slug"
+                ).fetchall()
+        except sqlite3.OperationalError:
+            return []
+        return [json.loads(row["json"]) for row in rows]
+
+    def load_cheatsheet(self, slug: str) -> Optional[Dict]:
+        if not self.knowledge_db_path.exists():
+            return None
+        try:
+            with _connect(self.knowledge_db_path, readonly=True) as connection:
+                row = connection.execute(
+                    "SELECT json FROM cheatsheets WHERE slug = ?", (slug,)
+                ).fetchone()
+        except sqlite3.OperationalError:
+            return None
+        return json.loads(row["json"]) if row is not None else None
 
     def load_snapshot(self, name: str) -> Optional[CommandSnapshot]:
         knowledge = self._load_one(self.knowledge_db_path, "snapshots", name)

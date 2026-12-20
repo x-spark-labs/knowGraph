@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, SearchHit } from "../api";
+import { api, Cheatsheet, SearchHit } from "../api";
 import SearchBox from "../components/SearchBox";
 import { useI18n } from "../i18n";
 
@@ -9,14 +9,13 @@ interface Cluster {
   members: string[];
 }
 
-const CHEATSHEETS = ["logs", "rename", "archives", "stats"];
-
 export default function Home() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [clusters, setClusters] = useState<Cluster[]>([]);
+  const [sheets, setSheets] = useState<Cheatsheet[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -25,6 +24,10 @@ export default function Home() {
       .clusters("category")
       .then((data) => setClusters(data.clusters.slice(0, 8)))
       .catch(() => setClusters([]));
+    api
+      .cheatsheets()
+      .then((data) => setSheets(data.cheatsheets.slice(0, 4)))
+      .catch(() => setSheets([]));
   }, []);
 
   useEffect(() => {
@@ -86,10 +89,10 @@ export default function Home() {
 
           <h2 className="section-title">{t("home.cheatsheets")}</h2>
           <div className="card-grid">
-            {CHEATSHEETS.map((slug) => (
-              <Link key={slug} className="card" to="/cheatsheets">
-                <h3>{t(`cheatsheet.${slug}.title`)}</h3>
-                <p>{t(`cheatsheet.${slug}.hint`)}</p>
+            {sheets.map((sheet) => (
+              <Link key={sheet.slug} className="card" to="/cheatsheets">
+                <h3>{sheet.title[lang]}</h3>
+                <p>{sheet.hint[lang]}</p>
               </Link>
             ))}
           </div>

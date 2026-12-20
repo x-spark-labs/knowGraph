@@ -1,0 +1,24 @@
+slug: permissions
+title:
+  zh: 权限与归属
+  en: Permissions
+hint:
+  zh: chmod、chown 和权限排查
+  en: chmod, chown and permission checks
+items:
+  - command: 'chmod 644 file.txt'
+    note:
+      zh: 普通文件常用权限
+      en: Common permissions for regular files
+  - command: 'chmod -R u+rwX,go-w dir/'
+    note:
+      zh: 目录递归权限常用写法
+      en: Safe recursive directory permissions
+  - command: 'chown -R user:group dir/'
+    note:
+      zh: 递归修改归属
+      en: Change ownership recursively
+  - command: "find . -type f -perm 777 -print"
+    note:
+      zh: 找出权限过宽的文件
+      en: Find world-writable files

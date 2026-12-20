@@ -125,6 +125,17 @@ def create_app(
             raise _error(404, "command_not_found", name)
         return snapshot.model_dump(mode="json")
 
+    @router.get("/cheatsheets")
+    def list_cheatsheets() -> dict:
+        return {"cheatsheets": repository.list_cheatsheets()}
+
+    @router.get("/cheatsheets/{slug}")
+    def get_cheatsheet(slug: str) -> dict:
+        sheet = repository.load_cheatsheet(slug)
+        if sheet is None:
+            raise _error(404, "cheatsheet_not_found", slug)
+        return sheet
+
     @router.get("/search")
     def search(q: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=50)) -> dict:
         hits = search_index.search(q, limit)

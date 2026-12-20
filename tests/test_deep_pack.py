@@ -4,9 +4,11 @@ import pytest
 
 from build.build_deep_pack import build_deep_pack
 from knowgraph.application.deep_pack_install import install_deep_pack
+from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.domain.models import CommandSnapshot
 from knowgraph.infrastructure.deep_pack_reader import read_deep_pack
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
+from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
 
 GREP_SOURCE = """
 #include "util.h"
@@ -87,7 +89,14 @@ def test_deep_pack_install_merges_into_snapshots(tmp_path: Path):
         ),
         CommandSnapshot(name="ls", summary="list", category="File Management"),
     ]
-    SQLiteSnapshotRepository.build_knowledge_db(knowledge, snapshots, pack_version="2026.12.1")
+    SQLiteSnapshotRepository.build_knowledge_db(
+        knowledge,
+        snapshots,
+        pack_version="2026.12.1",
+        cheatsheets=[
+            {"slug": "logs", "title": {"zh": "日志", "en": "Logs"}, "items": []}
+        ],
+    )
 
     repository = SQLiteSnapshotRepository(str(knowledge))
     result = install_deep_pack(entries, repository)
@@ -105,6 +114,7 @@ def test_deep_pack_install_merges_into_snapshots(tmp_path: Path):
     ls_snapshot = repository.load_snapshot("ls")
     assert ls_snapshot is not None
     assert ls_snapshot.source_analysis is None
+    assert [sheet["slug"] for sheet in repository.list_cheatsheets()] == ["logs"]
 
 
 def test_deep_pack_install_reports_skipped_commands(tmp_path: Path):
@@ -119,6 +129,33 @@ def test_deep_pack_install_reports_skipped_commands(tmp_path: Path):
     result = install_deep_pack(entries, SQLiteSnapshotRepository(str(knowledge)))
     assert result["commands_merged"] == 1
     assert result["skipped"] == ["sed"]
+
+
+def test_pack_reinstall_preserves_deep_analysis(tmp_path: Path):
+    sources = write_sources(tmp_path)
+    built = build_deep_pack(sources, tmp_path / "deep", version="test.1")
+    _meta, entries = read_deep_pack(built["pack_dir"])
+
+    knowledge = tmp_path / "knowledge.db"
+    SQLiteSnapshotRepository.build_knowledge_db(
+        knowledge, [CommandSnapshot(name="grep", summary="search")]
+    )
+    repository = SQLiteSnapshotRepository(str(knowledge))
+    install_deep_pack(entries, repository)
+    assert repository.load_snapshot("grep").source_analysis is not None
+
+    fresh = [CommandSnapshot(name="grep", summary="search, updated")]
+    install_knowledge_pack(
+        {"schema_version": 1, "pack_version": "2026.12.2"},
+        fresh,
+        repository,
+        SQLiteGraphStore(str(tmp_path / "graph.db")),
+    )
+    merged = repository.load_snapshot("grep")
+    assert merged is not None
+    assert merged.summary == "search, updated"
+    assert merged.source_analysis is not None
+    assert merged.source_analysis.primary_functions[0].name == "main"
 
 
 def test_deep_pack_reader_rejects_foreign_pack(tmp_path: Path):

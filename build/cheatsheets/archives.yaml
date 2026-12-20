@@ -1,0 +1,24 @@
+slug: archives
+title:
+  zh: 压缩解压
+  en: Archives
+hint:
+  zh: tar、gzip、xz 常用组合
+  en: tar, gzip and xz recipes
+items:
+  - command: 'tar -czf archive.tar.gz dir/'
+    note:
+      zh: 打包并 gzip 压缩目录
+      en: Create a gzipped tar archive
+  - command: 'tar -xzf archive.tar.gz'
+    note:
+      zh: 解压 tar.gz
+      en: Extract a tar.gz archive
+  - command: 'gzip -k file.txt'
+    note:
+      zh: 压缩并保留原文件
+      en: Compress while keeping the original
+  - command: 'xz -9 file.txt'
+    note:
+      zh: 用最高压缩比压缩
+      en: Compress with maximum ratio

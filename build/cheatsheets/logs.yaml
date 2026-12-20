@@ -1,0 +1,24 @@
+slug: logs
+title:
+  zh: 日志排查
+  en: Log triage
+hint:
+  zh: 找错误、追日志、统计频率
+  en: Find errors, follow logs, count hits
+items:
+  - command: 'grep -n "ERROR" app.log'
+    note:
+      zh: 按行号定位错误
+      en: Find errors with line numbers
+  - command: 'tail -f app.log'
+    note:
+      zh: 实时跟踪日志
+      en: Follow the log in real time
+  - command: 'awk ''{print $1}'' app.log | sort | uniq -c | sort -rn | head'
+    note:
+      zh: 统计高频字段
+      en: Count the most frequent fields
+  - command: 'sed -n ''/START/,/END/p'' app.log'
+    note:
+      zh: 截取两个标记之间的行
+      en: Print lines between two markers

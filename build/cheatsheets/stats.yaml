@@ -1,0 +1,24 @@
+slug: stats
+title:
+  zh: 文本统计
+  en: Text stats
+hint:
+  zh: 行数、词频、字段聚合
+  en: Line counts, word frequency, aggregation
+items:
+  - command: 'wc -l file.txt'
+    note:
+      zh: 统计行数
+      en: Count lines
+  - command: 'sort file.txt | uniq -c'
+    note:
+      zh: 统计每行出现次数
+      en: Count occurrences of each line
+  - command: 'cut -d, -f2 data.csv | sort | uniq -c'
+    note:
+      zh: 统计 CSV 第二列取值分布
+      en: Frequency of the second CSV column
+  - command: 'awk ''{sum+=$1} END {print sum}'' numbers.txt'
+    note:
+      zh: 对第一列求和
+      en: Sum the first column

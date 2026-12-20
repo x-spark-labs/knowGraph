@@ -1,0 +1,24 @@
+slug: processes
+title:
+  zh: 进程管理
+  en: Processes
+hint:
+  zh: 查看、终止与调整进程
+  en: Inspect, stop and tune processes
+items:
+  - command: 'ps aux | grep process_name'
+    note:
+      zh: 查找指定进程
+      en: Find a process by name
+  - command: 'kill -TERM 1234'
+    note:
+      zh: 发送终止信号
+      en: Send a termination signal
+  - command: 'renice +10 -p 1234'
+    note:
+      zh: 降低进程调度优先级
+      en: Lower a process priority
+  - command: 'taskset -c 0-3 command'
+    note:
+      zh: 把命令绑定到指定 CPU 核
+      en: Pin a command to specific CPU cores

@@ -74,6 +74,23 @@ export interface Meta {
   token_required: boolean;
 }
 
+export interface LocalizedText {
+  zh: string;
+  en: string;
+}
+
+export interface CheatsheetItem {
+  command: string;
+  note: LocalizedText;
+}
+
+export interface Cheatsheet {
+  slug: string;
+  title: LocalizedText;
+  hint: LocalizedText;
+  items: CheatsheetItem[];
+}
+
 const TOKEN_KEY = "knowgraph.token";
 
 export function getToken(): string {
@@ -130,6 +147,7 @@ export const api = {
     request<{ clusters: { key: string; kind: string; members: string[] }[] }>(
       `/api/graph/clusters?by=${by}`,
     ),
+  cheatsheets: () => request<{ cheatsheets: Cheatsheet[] }>("/api/cheatsheets"),
   refresh: (name: string) =>
     request<Snapshot>(`/api/refresh/${encodeURIComponent(name)}`, { method: "POST" }),
 };

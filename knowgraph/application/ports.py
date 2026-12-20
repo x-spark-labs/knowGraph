@@ -76,7 +76,16 @@ class CommandRepository(Protocol):
 
     def delete_snapshot(self, name: str) -> None: ...
 
-    def rebuild_knowledge(self, snapshots: List[CommandSnapshot], meta: Dict) -> None: ...
+    def rebuild_knowledge(
+        self,
+        snapshots: List[CommandSnapshot],
+        meta: Dict,
+        cheatsheets: Optional[List[Dict]] = None,
+    ) -> None: ...
+
+    def list_cheatsheets(self) -> List[Dict]: ...
+
+    def load_cheatsheet(self, slug: str) -> Optional[Dict]: ...
 
 
 @runtime_checkable

@@ -1,0 +1,20 @@
+slug: rename
+title:
+  zh: 批量重命名
+  en: Batch rename
+hint:
+  zh: 按模式改名、批量替换
+  en: Rename by pattern, bulk replace
+items:
+  - command: "find . -name '*.txt' -exec rename 's/old/new/' {} +"
+    note:
+      zh: 批量替换文件名中的片段
+      en: Replace a substring in matching file names
+  - command: 'for f in *.txt; do mv "$f" "prefix_$f"; done'
+    note:
+      zh: 给所有 txt 文件加前缀
+      en: Prefix every txt file
+  - command: "find . -type f -name '*.log' -mtime +7 -delete"
+    note:
+      zh: 删除 7 天前的日志
+      en: Delete log files older than 7 days

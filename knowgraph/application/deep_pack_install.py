@@ -20,6 +20,8 @@ def install_deep_pack(
             continue
         snapshot.source_analysis = analysis
         merged += 1
-    repository.rebuild_knowledge(snapshots, repository.load_meta())
+    repository.rebuild_knowledge(
+        snapshots, repository.load_meta(), repository.list_cheatsheets()
+    )
     skipped: List[str] = sorted(set(entries) - known)
     return {"commands_merged": merged, "skipped": skipped}

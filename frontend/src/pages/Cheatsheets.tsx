@@ -1,62 +1,42 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import type { Cheatsheet } from "../api";
 import CopyButton from "../components/CopyButton";
 import { useI18n } from "../i18n";
 
-interface Sheet {
-  slug: string;
-  commands: string[];
-}
-
-const SHEETS: Sheet[] = [
-  {
-    slug: "logs",
-    commands: [
-      'grep -n "ERROR" app.log',
-      "tail -f app.log",
-      'sed -n "/START/,/END/p" app.log',
-      "awk '{print $1}' app.log | sort | uniq -c | sort -rn | head",
-    ],
-  },
-  {
-    slug: "rename",
-    commands: [
-      "find . -name '*.txt' -exec rename 's/old/new/' {} +",
-      'for f in *.txt; do mv "$f" "prefix_$f"; done',
-      "find . -type f -name '*.log' -mtime +7 -delete",
-    ],
-  },
-  {
-    slug: "archives",
-    commands: [
-      "tar -czf archive.tar.gz dir/",
-      "tar -xzf archive.tar.gz",
-      "gzip -k file.txt",
-      "unzip archive.zip -d target/",
-    ],
-  },
-  {
-    slug: "stats",
-    commands: [
-      "wc -l file.txt",
-      "sort file.txt | uniq -c",
-      "cut -d, -f2 data.csv | sort | uniq -c",
-      "awk '{sum+=$1} END {print sum}' numbers.txt",
-    ],
-  },
-];
-
 export default function Cheatsheets() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [sheets, setSheets] = useState<Cheatsheet[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .cheatsheets()
+      .then((data) => setSheets(data.cheatsheets))
+      .catch((err) => setError(String(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
   return (
     <div>
       <h1>{t("cheatsheets.title")}</h1>
-      {SHEETS.map((sheet) => (
+      {error && <div className="error-banner">{error}</div>}
+      {loading && <div className="skeleton" />}
+      {!loading && !error && sheets.length === 0 && <p className="muted">{t("common.empty")}</p>}
+      {sheets.map((sheet) => (
         <section className="panel" key={sheet.slug} style={{ marginTop: 16 }}>
-          <h2>{t(`cheatsheet.${sheet.slug}.title`)}</h2>
-          <p className="muted">{t(`cheatsheet.${sheet.slug}.hint`)}</p>
-          {sheet.commands.map((command) => (
-            <div className="example" key={command}>
-              <code>{command}</code>
-              <CopyButton value={command} />
+          <h2>{sheet.title[lang]}</h2>
+          <p className="muted">{sheet.hint[lang]}</p>
+          {sheet.items.map((item) => (
+            <div className="example" key={item.command}>
+              <div style={{ flex: 1 }}>
+                <code>{item.command}</code>
+                <div className="muted" style={{ fontSize: 13 }}>
+                  {item.note[lang]}
+                </div>
+              </div>
+              <CopyButton value={item.command} />
             </div>
           ))}
         </section>

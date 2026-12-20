@@ -28,6 +28,7 @@ from knowgraph.domain.models import CommandSnapshot
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parent / "manifest.yaml"
 DEFAULT_CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
+DEFAULT_CHEATSHEETS_DIR = Path(__file__).resolve().parent / "cheatsheets"
 DEFAULT_OUT_ROOT = Path(__file__).resolve().parents[1] / "dist"
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -58,21 +59,44 @@ def _first_sentence(text: str) -> str:
     return parts[0][:200] if parts else ""
 
 
-def _manifest_index(manifest: dict) -> dict:
+def manifest_index(manifest: dict) -> dict:
     index = {}
     for package_name, package in manifest["packages"].items():
+        overrides = package.get("overrides") or {}
         for command in package["commands"]:
             command = command if isinstance(command, str) else str(command).lower()
             index[command] = {
                 "package": package_name,
-                "category": package.get("category", "Uncategorized"),
+                "category": overrides.get(command, package.get("category", "Uncategorized")),
             }
     return index
 
 
+def load_cheatsheets(cheatsheets_dir: str | Path) -> list[dict]:
+    directory = Path(cheatsheets_dir)
+    if not directory.is_dir():
+        return []
+    sheets: list[dict] = []
+    seen: set[str] = set()
+    for path in sorted(directory.glob("*.yaml")):
+        sheet = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(sheet, dict):
+            raise ValueError(f"invalid cheatsheet file: {path}")
+        slug = str(sheet.get("slug", "")).strip()
+        if not slug:
+            raise ValueError(f"cheatsheet without slug: {path}")
+        if slug in seen:
+            raise ValueError(f"duplicate cheatsheet slug: {slug}")
+        if "title" not in sheet or "items" not in sheet:
+            raise ValueError(f"cheatsheet missing title/items: {path}")
+        seen.add(slug)
+        sheets.append(sheet)
+    return sorted(sheets, key=lambda item: str(item["slug"]))
+
+
 def build_snapshots(manifest: dict, corpus_dir: str | Path) -> list[CommandSnapshot]:
     corpus_dir = Path(corpus_dir)
-    index = _manifest_index(manifest)
+    index = manifest_index(manifest)
     repo = manifest["tldr"]["repo"]
     license_name = manifest["tldr"]["license"]
     family = manifest.get("family", "GNU")
@@ -175,7 +199,12 @@ def _corpus_hash(corpus_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def write_pack(out_dir: str | Path, snapshots: list[CommandSnapshot], meta: dict) -> dict:
+def write_pack(
+    out_dir: str | Path,
+    snapshots: list[CommandSnapshot],
+    meta: dict,
+    cheatsheets: list[dict] | None = None,
+) -> dict:
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     ordered = sorted(snapshots, key=lambda snapshot: snapshot.name)
@@ -186,9 +215,21 @@ def write_pack(out_dir: str | Path, snapshots: list[CommandSnapshot], meta: dict
     payload = ("\n".join(lines) + "\n").encode("utf-8")
     (out_path / "snapshots.jsonl").write_bytes(payload)
 
+    cheatsheet_list = sorted(cheatsheets or [], key=lambda item: str(item.get("slug", "")))
+    cheatsheet_payload = (
+        json.dumps(cheatsheet_list, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    ).encode("utf-8")
+    (out_path / "cheatsheets.json").write_bytes(cheatsheet_payload)
+
+    digest = hashlib.sha256()
+    digest.update(payload)
+    digest.update(b"\x00")
+    digest.update(cheatsheet_payload)
+
     final_meta = dict(meta)
     final_meta["command_count"] = len(ordered)
-    final_meta["content_hash"] = hashlib.sha256(payload).hexdigest()
+    final_meta["cheatsheet_count"] = len(cheatsheet_list)
+    final_meta["content_hash"] = digest.hexdigest()
     (out_path / "meta.json").write_text(
         json.dumps(final_meta, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -196,13 +237,19 @@ def write_pack(out_dir: str | Path, snapshots: list[CommandSnapshot], meta: dict
     return final_meta
 
 
-def build_pack(manifest: dict, corpus_dir: str | Path, out_dir: str | Path | None = None) -> dict:
+def build_pack(
+    manifest: dict,
+    corpus_dir: str | Path,
+    out_dir: str | Path | None = None,
+    cheatsheets_dir: str | Path | None = None,
+) -> dict:
     snapshots = build_snapshots(manifest, corpus_dir)
     relations = infer_relations(snapshots)
     for snapshot in snapshots:
         snapshot.relations = relations.get(snapshot.name, {})
         snapshot.pack_version = manifest.get("pack_version", "")
 
+    cheatsheets = load_cheatsheets(cheatsheets_dir or DEFAULT_CHEATSHEETS_DIR)
     pack_version = manifest.get("pack_version", "dev")
     out_path = Path(out_dir) if out_dir else DEFAULT_OUT_ROOT / f"knowledge-pack-{pack_version}"
     meta = {
@@ -213,7 +260,7 @@ def build_pack(manifest: dict, corpus_dir: str | Path, out_dir: str | Path | Non
         "tldr_repo": manifest["tldr"]["repo"],
         "tldr_license": manifest["tldr"]["license"],
     }
-    final_meta = write_pack(out_path, snapshots, meta)
+    final_meta = write_pack(out_path, snapshots, meta, cheatsheets)
     return {"pack_dir": str(out_path), "meta": final_meta}
 
 
@@ -223,11 +270,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build a knowGraph knowledge pack from a tldr corpus.")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
     parser.add_argument("--corpus-dir", default=str(DEFAULT_CORPUS_DIR))
+    parser.add_argument("--cheatsheets-dir", default=str(DEFAULT_CHEATSHEETS_DIR))
     parser.add_argument("--out-dir", help="Output pack directory (default: dist/knowledge-pack-<version>)")
     args = parser.parse_args()
 
     manifest = load_manifest(args.manifest)
-    result = build_pack(manifest, args.corpus_dir, args.out_dir)
+    result = build_pack(manifest, args.corpus_dir, args.out_dir, args.cheatsheets_dir)
     print(
         json.dumps(
             {

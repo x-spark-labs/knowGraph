@@ -189,12 +189,13 @@ def run_db_rebuild(args) -> None:
 
 
 def run_pack_install(args) -> None:
-    meta, snapshots = read_pack(args.pack_dir)
+    pack = read_pack(args.pack_dir)
     result = install_knowledge_pack(
-        meta,
-        snapshots,
+        pack.meta,
+        pack.snapshots,
         SQLiteSnapshotRepository(args.knowledge_db),
         create_graph_store(args.graph_db, args.graph_engine),
+        pack.cheatsheets,
     )
     result.update({"knowledge_db": args.knowledge_db, "graph_db": args.graph_db})
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -203,9 +204,13 @@ def run_pack_install(args) -> None:
 def run_pack_update(args) -> None:
     repository = SQLiteSnapshotRepository(args.knowledge_db)
     previous_version = repository.load_meta().get("pack_version", "")
-    meta, snapshots = read_pack(args.pack_dir)
+    pack = read_pack(args.pack_dir)
     result = install_knowledge_pack(
-        meta, snapshots, repository, create_graph_store(args.graph_db, args.graph_engine)
+        pack.meta,
+        pack.snapshots,
+        repository,
+        create_graph_store(args.graph_db, args.graph_engine),
+        pack.cheatsheets,
     )
     result.update(
         {

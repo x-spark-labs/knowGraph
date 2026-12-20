@@ -9,6 +9,73 @@ tldr:
 packages:
   coreutils:
     category: File Management
+    overrides:
+      arch: System Information
+      b2sum: Viewing & Encoding
+      base32: Viewing & Encoding
+      base64: Viewing & Encoding
+      cat: Viewing & Encoding
+      chgrp: Users & Sessions
+      chmod: Users & Sessions
+      chown: Users & Sessions
+      cksum: Viewing & Encoding
+      comm: Text Processing
+      csplit: Text Processing
+      cut: Text Processing
+      date: Date & Time
+      dd: Disk & Storage
+      df: Disk & Storage
+      du: Disk & Storage
+      echo: Text Processing
+      env: Environment & Shell
+      expand: Text Processing
+      expr: Environment & Shell
+      factor: Environment & Shell
+      false: Environment & Shell
+      fmt: Text Processing
+      fold: Text Processing
+      groups: Users & Sessions
+      head: Text Processing
+      hostid: System Information
+      id: Users & Sessions
+      join: Text Processing
+      md5sum: Viewing & Encoding
+      nl: Text Processing
+      nproc: System Information
+      numfmt: Text Processing
+      od: Viewing & Encoding
+      paste: Text Processing
+      pr: Text Processing
+      printenv: Environment & Shell
+      printf: Text Processing
+      ptx: Text Processing
+      seq: Text Processing
+      sha256sum: Viewing & Encoding
+      shuf: Text Processing
+      sleep: Processes & Jobs
+      sort: Text Processing
+      split: Text Processing
+      stdbuf: Environment & Shell
+      stty: Environment & Shell
+      sum: Viewing & Encoding
+      sync: System Information
+      tac: Viewing & Encoding
+      tail: Text Processing
+      tee: Text Processing
+      test: Environment & Shell
+      timeout: Processes & Jobs
+      tr: Text Processing
+      true: Environment & Shell
+      tsort: Text Processing
+      tty: Environment & Shell
+      uname: System Information
+      unexpand: Text Processing
+      uniq: Text Processing
+      users: Users & Sessions
+      wc: Text Processing
+      who: Users & Sessions
+      whoami: Users & Sessions
+      yes: Environment & Shell
     commands:
       - arch
       - b2sum
@@ -103,6 +170,44 @@ packages:
       - "yes"
   util-linux:
     category: System Information
+    overrides:
+      cal: Date & Time
+      chrt: Processes & Jobs
+      col: Text Processing
+      column: Text Processing
+      eject: Disk & Storage
+      fallocate: Disk & Storage
+      findmnt: Disk & Storage
+      flock: Processes & Jobs
+      getopt: Environment & Shell
+      hexdump: Viewing & Encoding
+      hwclock: Date & Time
+      ionice: Processes & Jobs
+      kill: Processes & Jobs
+      last: Users & Sessions
+      losetup: Disk & Storage
+      lsblk: Disk & Storage
+      mcookie: Environment & Shell
+      mesg: Users & Sessions
+      more: Viewing & Encoding
+      mount: Disk & Storage
+      mountpoint: Disk & Storage
+      namei: File Management
+      nsenter: Processes & Jobs
+      rename: File Management
+      renice: Processes & Jobs
+      rev: Text Processing
+      script: Processes & Jobs
+      setsid: Processes & Jobs
+      su: Users & Sessions
+      swapon: Disk & Storage
+      taskset: Processes & Jobs
+      umount: Disk & Storage
+      unshare: Processes & Jobs
+      utmpdump: Users & Sessions
+      whereis: File Management
+      wipefs: Disk & Storage
+      write: Users & Sessions
     commands:
       - cal
       - chrt
@@ -160,6 +265,8 @@ packages:
       - gawk
   findutils:
     category: File Management
+    overrides:
+      xargs: Processes & Jobs
     commands:
       - find
       - xargs
@@ -171,7 +278,7 @@ packages:
       - sdiff
       - diff3
   archivers:
-    category: Archiving
+    category: Archiving & Compression
     commands:
       - tar
       - gzip

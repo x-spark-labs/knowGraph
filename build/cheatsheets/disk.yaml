@@ -1,0 +1,28 @@
+slug: disk
+title:
+  zh: 磁盘与挂载
+  en: Disks
+hint:
+  zh: 空间占用、挂载点与块设备
+  en: Usage, mounts and block devices
+items:
+  - command: 'df -h'
+    note:
+      zh: 查看各挂载点空间
+      en: Show free space per mount
+  - command: 'du -sh dir/'
+    note:
+      zh: 查看目录总占用
+      en: Show a directory's total size
+  - command: 'findmnt /'
+    note:
+      zh: 查看根挂载点的详细信息
+      en: Show details of the root mount
+  - command: 'lsblk -f'
+    note:
+      zh: 列出块设备与文件系统
+      en: List block devices with filesystems
+  - command: 'mount /dev/sdb1 /mnt'
+    note:
+      zh: 手动挂载设备
+      en: Mount a device manually

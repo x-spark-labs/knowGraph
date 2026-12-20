@@ -185,7 +185,7 @@ knowgraph show grep
 knowgraph graph rebuild
 ```
 
-All `/api/*` routes require the session token (`X-KnowGraph-Token` header or `Authorization: Bearer`); mutating routes are POST-only (for example `/api/refresh/{name}`). OpenAPI docs are available at `/docs` when the service runs.
+All `/api/*` routes require the session token (`X-KnowGraph-Token` header or `Authorization: Bearer`); mutating routes are POST-only (for example `/api/refresh/{name}`). OpenAPI docs are available at `/docs` when the service runs. Cheat sheet content ships with the knowledge pack and is served from `/api/cheatsheets`.
 
 ### Frontend
 
@@ -221,7 +221,7 @@ python -m build.build_pack
 knowgraph pack install dist/knowledge-pack-2026.12.1
 ```
 
-`pack update` 用于升级已安装的知识包。
+`pack update` 用于升级已安装的知识包。场景速查表内容位于 `build/cheatsheets/*.yaml`（8 张场景页），随知识包一起发布。
 
 ### Source Deep Pack
 

@@ -2,14 +2,24 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
-from build.build_pack import build_pack, load_manifest
+from build.build_pack import build_pack, load_manifest, manifest_index
 from build.fetch_corpus import fetch
 from knowgraph.application.pack_install import install_knowledge_pack
 from knowgraph.infrastructure.pack_reader import read_pack
 from knowgraph.infrastructure.search_index import SQLiteSearchIndex
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
 from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
+
+CHEATSHEET = {
+    "slug": "logs",
+    "title": {"zh": "日志排查", "en": "Log triage"},
+    "hint": {"zh": "找错误", "en": "Find errors"},
+    "items": [
+        {"command": "grep -n ERROR app.log", "note": {"zh": "定位错误", "en": "Find errors"}}
+    ],
+}
 
 
 def make_manifest() -> dict:
@@ -69,6 +79,15 @@ def prepare_corpus(tmp_path: Path) -> tuple[dict, Path]:
     return manifest, corpus_dir
 
 
+def write_cheatsheets(tmp_path: Path) -> Path:
+    directory = tmp_path / "cheatsheets"
+    directory.mkdir()
+    (directory / "logs.yaml").write_text(
+        yaml.safe_dump(CHEATSHEET, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    return directory
+
+
 def test_fetch_is_deterministic_and_skips_missing(tmp_path: Path):
     manifest, corpus_dir = prepare_corpus(tmp_path)
     lock_a = json.loads((corpus_dir / "lock.json").read_text(encoding="utf-8"))
@@ -87,24 +106,30 @@ def test_fetch_is_deterministic_and_skips_missing(tmp_path: Path):
 
 def test_build_pack_is_deterministic_and_infers_relations(tmp_path: Path):
     manifest, corpus_dir = prepare_corpus(tmp_path)
-    first = build_pack(manifest, corpus_dir, tmp_path / "pack-a")
-    second = build_pack(manifest, corpus_dir, tmp_path / "pack-b")
+    cheatsheets_dir = write_cheatsheets(tmp_path)
+    first = build_pack(manifest, corpus_dir, tmp_path / "pack-a", cheatsheets_dir=cheatsheets_dir)
+    second = build_pack(manifest, corpus_dir, tmp_path / "pack-b", cheatsheets_dir=cheatsheets_dir)
 
     assert first["meta"]["content_hash"] == second["meta"]["content_hash"]
     assert first["meta"]["command_count"] == len(PAGES)
+    assert first["meta"]["cheatsheet_count"] == 1
     assert (Path(first["pack_dir"]) / "snapshots.jsonl").read_bytes() == (
         Path(second["pack_dir"]) / "snapshots.jsonl"
     ).read_bytes()
+    assert (Path(first["pack_dir"]) / "cheatsheets.json").read_bytes() == (
+        Path(second["pack_dir"]) / "cheatsheets.json"
+    ).read_bytes()
 
-    meta, snapshots = read_pack(first["pack_dir"])
-    by_name = {snapshot.name: snapshot for snapshot in snapshots}
+    pack = read_pack(first["pack_dir"])
+    by_name = {snapshot.name: snapshot for snapshot in pack.snapshots}
 
     assert by_name["grep"].description_zh == "在文件中搜索匹配的模式。"
     assert by_name["grep"].family == "GNU"
     assert by_name["grep"].category == "Text Processing"
     assert by_name["grep"].examples == ["grep pattern file"]
     assert by_name["ls"].license == "CC-BY-4.0"
-    assert meta["pack_version"] == "test.1"
+    assert pack.meta["pack_version"] == "test.1"
+    assert [sheet["slug"] for sheet in pack.cheatsheets] == ["logs"]
 
     assert "toolb" in by_name["toola"].relations.get("similar", [])
     assert "toola" in by_name["toolb"].relations.get("similar", [])
@@ -116,23 +141,30 @@ def test_build_pack_is_deterministic_and_infers_relations(tmp_path: Path):
 
 def test_pack_install_loads_knowledge_and_graph(tmp_path: Path):
     manifest, corpus_dir = prepare_corpus(tmp_path)
-    built = build_pack(manifest, corpus_dir, tmp_path / "pack")
-    meta, snapshots = read_pack(built["pack_dir"])
+    cheatsheets_dir = write_cheatsheets(tmp_path)
+    built = build_pack(manifest, corpus_dir, tmp_path / "pack", cheatsheets_dir=cheatsheets_dir)
+    pack = read_pack(built["pack_dir"])
 
     knowledge_db = tmp_path / "knowledge.db"
     graph_db = tmp_path / "graph.db"
     repository = SQLiteSnapshotRepository(str(knowledge_db))
     graph_store = SQLiteGraphStore(str(graph_db))
-    result = install_knowledge_pack(meta, snapshots, repository, graph_store)
+    result = install_knowledge_pack(
+        pack.meta, pack.snapshots, repository, graph_store, pack.cheatsheets
+    )
 
     assert result["command_count"] == len(PAGES)
     assert result["pack_version"] == "test.1"
+    assert result["cheatsheet_count"] == 1
     assert result["engine"] == "sqlite-cte"
 
     snapshot = repository.load_snapshot("grep")
     assert snapshot is not None
     assert snapshot.description_zh == "在文件中搜索匹配的模式。"
     assert repository.load_meta()["pack_version"] == "test.1"
+    assert repository.list_cheatsheets() == [CHEATSHEET]
+    assert repository.load_cheatsheet("logs") == CHEATSHEET
+    assert repository.load_cheatsheet("missing") is None
 
     pipelines = graph_store.pipelines("find")
     assert any("xargs" in pipeline.commands for pipeline in pipelines)
@@ -146,15 +178,29 @@ def test_pack_install_loads_knowledge_and_graph(tmp_path: Path):
 def test_install_rejects_unknown_schema(tmp_path: Path):
     manifest, corpus_dir = prepare_corpus(tmp_path)
     built = build_pack(manifest, corpus_dir, tmp_path / "pack")
-    meta, snapshots = read_pack(built["pack_dir"])
-    meta["schema_version"] = 99
+    pack = read_pack(built["pack_dir"])
+    pack.meta["schema_version"] = 99
     with pytest.raises(ValueError):
         install_knowledge_pack(
-            meta,
-            snapshots,
+            pack.meta,
+            pack.snapshots,
             SQLiteSnapshotRepository(str(tmp_path / "knowledge.db")),
             SQLiteGraphStore(str(tmp_path / "graph.db")),
+            pack.cheatsheets,
         )
+
+
+def test_manifest_category_overrides_are_applied():
+    manifest = load_manifest(Path(__file__).resolve().parents[1] / "build" / "manifest.yaml")
+    index = manifest_index(manifest)
+    assert index["ls"]["category"] == "File Management"
+    assert index["cat"]["category"] == "Viewing & Encoding"
+    assert index["sort"]["category"] == "Text Processing"
+    assert index["xargs"]["category"] == "Processes & Jobs"
+    assert index["kill"]["category"] == "Processes & Jobs"
+    assert index["cal"]["category"] == "Date & Time"
+    assert index["tar"]["category"] == "Archiving & Compression"
+    assert len({entry["category"] for entry in index.values()}) >= 8
 
 
 def test_repository_manifest_is_large_and_complete():
