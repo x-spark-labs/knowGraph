@@ -132,14 +132,11 @@ select:focus {
   font-weight: 750;
   font-size: 20px;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: #8ede99;
 }
 
 .brand span {
-  background: linear-gradient(92deg, #3ea4ff, #4fbfb5 45%, #5ce667 72%, #ffd24c);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #8ede99;
 }
 
 .nav {
