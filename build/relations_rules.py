@@ -43,6 +43,8 @@ STOPWORDS = {
     "your", "into", "using", "specified", "given", "can", "you", "each",
     "other", "than", "also", "more", "most", "such", "any", "some", "when",
     "which", "while", "their", "them", "they", "use", "used", "uses",
+    "information", "info", "https", "http", "www", "gnu", "org", "com",
+    "software", "manual", "html", "see", "page", "pages",
 }
 
 SIMILARITY_THRESHOLD = 0.12

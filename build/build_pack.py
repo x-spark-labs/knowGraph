@@ -132,7 +132,8 @@ def build_snapshots(manifest: dict, corpus_dir: str | Path) -> list[CommandSnaps
 
 
 def _tokens(snapshot: CommandSnapshot) -> set[str]:
-    words = _TOKEN_RE.findall(snapshot.description.lower())
+    text = re.sub(r"https?://\S+", " ", snapshot.description.lower())
+    words = _TOKEN_RE.findall(text)
     return {word for word in words if word not in STOPWORDS and len(word) > 1}
 
 

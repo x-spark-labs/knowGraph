@@ -13,15 +13,33 @@ export default function Detail() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<"quick" | "full">("quick");
+  const [pipelines, setPipelines] = useState<string[][]>([]);
 
   useEffect(() => {
     setSnapshot(null);
     setError("");
+    setTab("quick");
+    setPipelines([]);
     api
       .command(name)
       .then(setSnapshot)
       .catch((err) => setError(String(err)));
+    api
+      .pipelines(name)
+      .then((data) => setPipelines(data.pipelines.map((pipeline) => pipeline.commands)))
+      .catch(() => setPipelines([]));
   }, [name]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        navigate("/");
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [navigate]);
 
   async function refresh() {
     setRefreshing(true);
@@ -42,7 +60,10 @@ export default function Detail() {
     return <div className="skeleton" />;
   }
 
-  const description = lang === "zh" && snapshot.description_zh ? snapshot.description_zh : snapshot.description;
+  const description =
+    lang === "zh" && snapshot.description_zh ? snapshot.description_zh : snapshot.description;
+  const quickExamples = snapshot.examples.slice(0, 3);
+  const examples = tab === "quick" ? quickExamples : snapshot.examples;
 
   return (
     <div>
@@ -52,6 +73,25 @@ export default function Detail() {
         {snapshot.family && <span className="badge">{snapshot.family}</span>}
       </div>
       <p className="muted">{description}</p>
+
+      <div className="tabs" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === "quick"}
+          className={tab === "quick" ? "active" : ""}
+          onClick={() => setTab("quick")}
+        >
+          {t("detail.quick")}
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "full"}
+          className={tab === "full" ? "active" : ""}
+          onClick={() => setTab("full")}
+        >
+          {t("detail.full")}
+        </button>
+      </div>
 
       <div className="detail-grid">
         <div>
@@ -63,15 +103,20 @@ export default function Detail() {
           <section className="panel">
             <h2>{t("detail.examples")}</h2>
             {snapshot.examples.length === 0 && <p className="muted">{t("common.empty")}</p>}
-            {snapshot.examples.map((example) => (
+            {examples.map((example) => (
               <div className="example" key={example}>
                 <code>{example}</code>
                 <CopyButton value={example} />
               </div>
             ))}
+            {tab === "quick" && snapshot.examples.length > quickExamples.length && (
+              <p>
+                <button onClick={() => setTab("full")}>{t("detail.full")}</button>
+              </p>
+            )}
           </section>
 
-          {snapshot.parameters.length > 0 && (
+          {tab === "full" && snapshot.parameters.length > 0 && (
             <section className="panel">
               <h2>{t("detail.parameters")}</h2>
               {snapshot.parameters.map((parameter) => (
@@ -83,20 +128,22 @@ export default function Detail() {
             </section>
           )}
 
-          <section className="panel">
-            <h2>{t("detail.summary")}</h2>
-            <p style={{ whiteSpace: "pre-wrap" }}>{description}</p>
-            {snapshot.source_url && (
-              <p className="muted">
-                <a href={snapshot.source_url} target="_blank" rel="noreferrer">
-                  {t("detail.source")}
-                </a>{" "}
-                {snapshot.license}
-              </p>
-            )}
-          </section>
+          {tab === "full" && (
+            <section className="panel">
+              <h2>{t("detail.summary")}</h2>
+              <p style={{ whiteSpace: "pre-wrap" }}>{description}</p>
+              {snapshot.source_url && (
+                <p className="muted">
+                  <a href={snapshot.source_url} target="_blank" rel="noreferrer">
+                    {t("detail.source")}
+                  </a>{" "}
+                  {snapshot.license}
+                </p>
+              )}
+            </section>
+          )}
 
-          {snapshot.source_analysis && (
+          {tab === "full" && snapshot.source_analysis && (
             <section className="panel">
               <h2>{t("detail.sourceStructure")}</h2>
               <p className="muted">{snapshot.source_analysis.file_path}</p>
@@ -159,11 +206,32 @@ export default function Detail() {
             </button>
           </section>
 
+          {pipelines.length > 0 && (
+            <section className="panel">
+              <h2>{t("detail.pipelines")}</h2>
+              {pipelines.slice(0, 3).map((commands, index) => (
+                <div className="chips" key={index} style={{ marginBottom: 8 }}>
+                  {commands.map((command, position) => (
+                    <span key={`${command}-${position}`}>
+                      <Link className="chip" to={`/c/${encodeURIComponent(command)}`}>
+                        {command}
+                      </Link>
+                      {position < commands.length - 1 && <span className="muted"> → </span>}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </section>
+          )}
+
           <section className="panel">
             <h2>{t("detail.local")}</h2>
             <button onClick={refresh} disabled={refreshing}>
               {refreshing ? t("common.loading") : t("detail.refresh")}
             </button>
+            <p className="kbd-hint">
+              <span className="kbd">Esc</span> {t("detail.keyboardHint")}
+            </p>
           </section>
         </aside>
       </div>

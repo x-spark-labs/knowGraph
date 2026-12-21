@@ -13,16 +13,22 @@ export default function Browse() {
   const { t } = useI18n();
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api
       .clusters("category")
       .then((data) => setClusters(data.clusters))
-      .catch((err) => setError(String(err)));
+      .catch((err) => setError(String(err)))
+      .finally(() => setLoading(false));
   }, []);
 
   if (error) {
     return <div className="error-banner">{error}</div>;
+  }
+
+  if (loading && clusters.length === 0) {
+    return <div className="skeleton" />;
   }
 
   if (category) {

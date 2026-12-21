@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { GraphEdge, GraphNode } from "../api";
+import SuggestionInput from "../components/SuggestionInput";
 import { useI18n } from "../i18n";
 
 const EDGE_KINDS = [
@@ -15,24 +16,53 @@ const EDGE_KINDS = [
   "implemented_in",
 ];
 
-type Mode = "neighborhood" | "path";
+const EDGE_COLORS: Record<string, string> = {
+  similar: "#3b7dd8",
+  complementary: "#d97b29",
+  alternative: "#2f9e6f",
+  predefined: "#8a6bd1",
+  belongs_to: "#c9a227",
+  implemented_in: "#7a7f8a",
+  path: "#c2452d",
+};
+
+type Mode = "neighborhood" | "path" | "clusters";
+type ClusterBy = "category" | "family";
 
 export default function GraphPage() {
   const { t } = useI18n();
-  const [params] = useSearchParams();
-  const [start, setStart] = useState(params.get("start") ?? "grep");
-  const [target, setTarget] = useState("sort");
-  const [depth, setDepth] = useState(2);
-  const [mode, setMode] = useState<Mode>("neighborhood");
-  const [edgeTypes, setEdgeTypes] = useState<string[]>(["similar", "complementary", "alternative"]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [mode, setMode] = useState<Mode>((searchParams.get("mode") as Mode) || "neighborhood");
+  const [start, setStart] = useState(searchParams.get("start") ?? "grep");
+  const [target, setTarget] = useState(searchParams.get("target") ?? "sort");
+  const [depth, setDepth] = useState(Number(searchParams.get("depth") ?? 1));
+  const [clusterBy, setClusterBy] = useState<ClusterBy>(
+    searchParams.get("by") === "family" ? "family" : "category",
+  );
+  const [edgeTypes, setEdgeTypes] = useState<string[]>(
+    searchParams.get("edges")?.split(",").filter(Boolean) ?? [
+      "similar",
+      "complementary",
+      "alternative",
+    ],
+  );
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [path, setPath] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
+    const edgeKindStyles = Object.entries(EDGE_COLORS).map(([kind, color]) => ({
+      selector: `edge[kind = "${kind}"]`,
+      style: {
+        "line-color": color,
+        "target-arrow-color": color,
+        "source-arrow-color": color,
+      },
+    }));
     const cy = cytoscape({
       container: containerRef.current,
       style: [
@@ -66,12 +96,11 @@ export default function GraphPage() {
             "target-arrow-color": "#b9c2cc",
             "target-arrow-shape": "triangle",
             "curve-style": "bezier",
-            "font-size": 7,
-            label: "data(label)",
-            color: "#8a93a0",
           },
         },
+        ...edgeKindStyles,
         { selector: "node.path", style: { "background-color": "#c2452d" } },
+        { selector: "edge.path-edge", style: { width: 2.5 } },
         { selector: "node:selected", style: { "border-width": 2, "border-color": "#c2452d" } },
       ],
       layout: { name: "cose", animate: false },
@@ -96,7 +125,12 @@ export default function GraphPage() {
     };
   }, []);
 
-  function render(nodes: GraphNode[], edges: GraphEdge[], highlight: Set<string>) {
+  function render(
+    nodes: GraphNode[],
+    edges: GraphEdge[],
+    highlight: Set<string>,
+    pathPairs: Set<string>,
+  ) {
     const cy = cyRef.current;
     if (!cy) return;
     const elements: ElementDefinition[] = [
@@ -114,6 +148,7 @@ export default function GraphPage() {
           id: `${edge.source}->${edge.target}:${edge.kind}:${index}`,
           source: edge.source,
           target: edge.target,
+          kind: edge.kind,
           label: edge.kind,
         },
       })),
@@ -123,17 +158,41 @@ export default function GraphPage() {
     cy.nodes()
       .filter((node) => highlight.has(node.id()))
       .addClass("path");
+    cy.edges().forEach((edge) => {
+      const data = edge.data();
+      const forward = `${data.source}->${data.target}`;
+      const backward = `${data.target}->${data.source}`;
+      if (pathPairs.has(forward) || pathPairs.has(backward)) {
+        edge.addClass("path-edge");
+      }
+    });
     cy.layout({ name: "cose", animate: false }).run();
+  }
+
+  function syncUrl() {
+    setSearchParams(
+      {
+        mode,
+        start,
+        target,
+        depth: String(depth),
+        edges: edgeTypes.join(","),
+        ...(mode === "clusters" ? { by: clusterBy } : {}),
+      },
+      { replace: true },
+    );
   }
 
   async function run() {
     setError("");
     setPath([]);
+    setLoading(true);
+    syncUrl();
     try {
       if (mode === "neighborhood") {
         const result = await api.neighborhood(start, depth, edgeTypes);
-        render(result.nodes, result.edges, new Set());
-      } else {
+        render(result.nodes, result.edges, new Set(), new Set());
+      } else if (mode === "path") {
         const result = await api.path(start, target);
         setPath(result.path);
         const hood = await api.neighborhood(start, Math.min(depth + 2, 3), edgeTypes);
@@ -141,18 +200,69 @@ export default function GraphPage() {
         const extraNodes: GraphNode[] = result.path
           .filter((id) => !ids.has(id))
           .map((id) => ({ id, label: id, kind: "command", category: "", family: "" }));
-        render([...hood.nodes, ...extraNodes], hood.edges, new Set(result.path));
+        const pairs = new Set<string>();
+        const extraEdges: GraphEdge[] = [];
+        for (let index = 0; index < result.path.length - 1; index += 1) {
+          const from = result.path[index];
+          const to = result.path[index + 1];
+          pairs.add(`${from}->${to}`);
+          const exists = hood.edges.some(
+            (edge) =>
+              (edge.source === from && edge.target === to) ||
+              (edge.source === to && edge.target === from),
+          );
+          if (!exists) {
+            extraEdges.push({ source: from, target: to, kind: "path", weight: 1 });
+          }
+        }
+        render(
+          [...hood.nodes, ...extraNodes],
+          [...hood.edges, ...extraEdges],
+          new Set(result.path),
+          pairs,
+        );
+      } else {
+        const data = await api.clusters(clusterBy);
+        const nodes = new Map<string, GraphNode>();
+        const edges: GraphEdge[] = [];
+        for (const cluster of data.clusters) {
+          const clusterId = `${clusterBy}:${cluster.key}`;
+          nodes.set(clusterId, {
+            id: clusterId,
+            label: cluster.key,
+            kind: clusterBy === "family" ? "family" : "category",
+            category: clusterBy === "category" ? cluster.key : "",
+            family: clusterBy === "family" ? cluster.key : "",
+          });
+          for (const member of cluster.members) {
+            nodes.set(member, { id: member, label: member, kind: "command", category: "", family: "" });
+            edges.push({
+              source: member,
+              target: clusterId,
+              kind: clusterBy === "family" ? "implemented_in" : "belongs_to",
+              weight: 1,
+            });
+          }
+        }
+        render(Array.from(nodes.values()), edges, new Set(), new Set());
       }
     } catch (err) {
       setError(String(err));
+    } finally {
+      setLoading(false);
     }
   }
 
   useEffect(() => {
     run();
-    // Run once on mount with the initial form state.
+    // Run once on mount with the initial form state from the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const legendKinds =
+    mode === "clusters"
+      ? ["belongs_to", "implemented_in"]
+      : [...EDGE_KINDS, ...(mode === "path" ? ["path"] : [])];
 
   return (
     <div>
@@ -165,49 +275,73 @@ export default function GraphPage() {
             <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
               <option value="neighborhood">{t("graph.mode.neighborhood")}</option>
               <option value="path">{t("graph.mode.path")}</option>
+              <option value="clusters">{t("graph.mode.clusters")}</option>
             </select>
           </div>
-          <div className="settings-row">
-            <label>{t("graph.start")}</label>
-            <input type="text" value={start} onChange={(event) => setStart(event.target.value)} />
-          </div>
+
+          {mode !== "clusters" && (
+            <div className="settings-row">
+              <label>{t("graph.start")}</label>
+              <SuggestionInput value={start} onChange={setStart} onSubmit={run} />
+            </div>
+          )}
+
           {mode === "path" && (
             <div className="settings-row">
               <label>{t("graph.target")}</label>
-              <input type="text" value={target} onChange={(event) => setTarget(event.target.value)} />
+              <SuggestionInput value={target} onChange={setTarget} onSubmit={run} />
             </div>
           )}
-          <div className="settings-row">
-            <label>
-              {t("graph.depth")}: {depth}
-            </label>
-            <input
-              type="range"
-              min={1}
-              max={3}
-              value={depth}
-              onChange={(event) => setDepth(Number(event.target.value))}
-            />
-          </div>
-          <div className="filter-row">
-            <span>{t("graph.edgeTypes")}</span>
-            {EDGE_KINDS.map((kind) => (
-              <label key={kind} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+
+          {mode === "clusters" && (
+            <div className="settings-row">
+              <label>{t("graph.clusterBy")}</label>
+              <select
+                value={clusterBy}
+                onChange={(event) => setClusterBy(event.target.value as ClusterBy)}
+              >
+                <option value="category">{t("graph.by.category")}</option>
+                <option value="family">{t("graph.by.family")}</option>
+              </select>
+            </div>
+          )}
+
+          {mode !== "clusters" && (
+            <>
+              <div className="settings-row">
+                <label>
+                  {t("graph.depth")}: {depth}
+                </label>
                 <input
-                  type="checkbox"
-                  checked={edgeTypes.includes(kind)}
-                  onChange={(event) =>
-                    setEdgeTypes((current) =>
-                      event.target.checked
-                        ? [...current, kind]
-                        : current.filter((item) => item !== kind),
-                    )
-                  }
+                  type="range"
+                  min={1}
+                  max={3}
+                  value={depth}
+                  onChange={(event) => setDepth(Number(event.target.value))}
                 />
-                {t(`relations.${kind}`)}
-              </label>
-            ))}
-          </div>
+              </div>
+              <div className="filter-row">
+                <span>{t("graph.edgeTypes")}</span>
+                {EDGE_KINDS.map((kind) => (
+                  <label key={kind} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input
+                      type="checkbox"
+                      checked={edgeTypes.includes(kind)}
+                      onChange={(event) =>
+                        setEdgeTypes((current) =>
+                          event.target.checked
+                            ? [...current, kind]
+                            : current.filter((item) => item !== kind),
+                        )
+                      }
+                    />
+                    {t(`relations.${kind}`)}
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+
           <button className="primary" onClick={run}>
             {mode === "path" ? t("graph.findPath") : t("graph.query")}
           </button>
@@ -235,7 +369,20 @@ export default function GraphPage() {
             </div>
           )}
         </div>
-        <div className="graph-canvas" ref={containerRef} />
+
+        <div>
+          {loading && <p className="muted graph-loading">{t("common.loading")}</p>}
+          <div className="graph-canvas" ref={containerRef} />
+          <div className="legend">
+            <span className="muted">{t("graph.legend")}</span>
+            {legendKinds.map((kind) => (
+              <span className="legend-item" key={kind}>
+                <span className="legend-dot" style={{ background: EDGE_COLORS[kind] }} />
+                {t(`relations.${kind}`)}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

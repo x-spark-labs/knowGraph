@@ -44,6 +44,36 @@ export default function Home() {
       .finally(() => setLoading(false));
   }, [query]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (query) {
+          event.preventDefault();
+          setParams({});
+        }
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+        return;
+      }
+      const items = Array.from(document.querySelectorAll<HTMLAnchorElement>(".result-item"));
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement as HTMLAnchorElement);
+      const next =
+        event.key === "ArrowDown" ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1);
+      items[next]?.focus();
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [query, setParams]);
+
   return (
     <div>
       <section className="hero">

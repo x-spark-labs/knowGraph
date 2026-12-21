@@ -1,10 +1,17 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n";
 import { useTheme } from "../theme";
 
 export default function Layout() {
   const { lang, setLang, t } = useI18n();
   const { mode, setMode } = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   return (
     <div className="app-shell">
@@ -13,7 +20,7 @@ export default function Layout() {
           <NavLink to="/" className="brand">
             know<span>Graph</span>
           </NavLink>
-          <nav className="nav">
+          <nav className={menuOpen ? "nav open" : "nav"}>
             <NavLink to="/" end>
               {t("nav.home")}
             </NavLink>
@@ -31,6 +38,14 @@ export default function Layout() {
               {mode === "dark" ? "☀" : "☾"}
             </button>
           </div>
+          <button
+            className="menu-toggle"
+            aria-label={t("nav.menu")}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? "✕" : "☰"}
+          </button>
         </div>
       </header>
       <main className="page">

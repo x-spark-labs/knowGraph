@@ -49,3 +49,47 @@ test("cheat sheets are served from the knowledge pack", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "日志排查" })).toBeVisible();
   await expect(page.getByRole("button", { name: "复制" }).first()).toBeVisible();
 });
+
+test("mobile navigation menu", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto("/");
+  await expect(page.locator("nav")).toBeHidden();
+  await page.getByRole("button", { name: "菜单" }).click();
+  await expect(page.locator("nav")).toBeVisible();
+  await page.getByRole("link", { name: "分类" }).click();
+  await expect(page).toHaveURL(/\/browse/);
+});
+
+test("deep pack source section renders when installed", async ({ page }) => {
+  await page.goto("/");
+  const hasSource = await page.evaluate(async () => {
+    const injected =
+      (window as unknown as { __KNOWGRAPH_TOKEN__?: string }).__KNOWGRAPH_TOKEN__ ?? "";
+    const response = await fetch("/api/commands/grep", {
+      headers: { "X-KnowGraph-Token": injected },
+    });
+    const data = await response.json();
+    return Boolean(data.source_analysis);
+  });
+  test.skip(!hasSource, "deep pack not installed");
+  await page.goto("/c/grep");
+  await page.getByRole("tab", { name: "完整参考" }).click();
+  await expect(page.getByRole("heading", { name: "源码结构" })).toBeVisible();
+});
+
+test("settings shows pack and graph engine", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(page.getByText("知识包")).toBeVisible();
+  await expect(page.getByText(/kuzu|sqlite-cte/).first()).toBeVisible();
+});
+
+test("detail refresh updates local data", async ({ page }) => {
+  await page.goto("/c/ls");
+  const refreshButton = page.getByRole("button", { name: "刷新本机信息" });
+  await expect(refreshButton).toBeVisible();
+  await refreshButton.click();
+  await expect(page.getByRole("button", { name: "刷新本机信息" })).toBeEnabled({
+    timeout: 20_000,
+  });
+  await expect(page.locator(".error-banner")).toHaveCount(0);
+});
