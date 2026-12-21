@@ -37,9 +37,17 @@
 body {
   margin: 0;
   font-family: var(--sans);
-  background: var(--bg);
+  background:
+    radial-gradient(1100px 560px at 6% -12%, rgba(255, 224, 102, 0.38), transparent 60%),
+    radial-gradient(1000px 520px at 100% -6%, rgba(181, 230, 255, 0.42), transparent 55%),
+    radial-gradient(900px 600px at 48% 112%, rgba(174, 232, 178, 0.32), transparent 60%),
+    var(--bg);
   color: var(--ink);
   line-height: 1.55;
+}
+
+[data-theme="dark"] body {
+  background: var(--bg);
 }
 
 a {
@@ -128,7 +136,10 @@ select:focus {
 }
 
 .brand span {
-  color: var(--accent);
+  background: linear-gradient(92deg, #3ea4ff, #4fbfb5 45%, #5ce667 72%, #ffd24c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .nav {
@@ -180,6 +191,17 @@ select:focus {
   font-size: clamp(26px, 4.5vw, 40px);
   margin: 0 0 8px;
   letter-spacing: -0.02em;
+  background: linear-gradient(
+    94deg,
+    #3ea4ff 0%,
+    #4fbfb5 32%,
+    #5ce667 56%,
+    #ffd24c 78%,
+    #ff6b6b 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .hero p {
@@ -596,6 +618,51 @@ a.chip:hover {
 
 .graph-loading {
   margin-bottom: 10px;
+}
+
+a.card.cat-card {
+  border-left: 4px solid var(--cat-accent, var(--accent));
+  background: color-mix(in srgb, var(--cat-accent, var(--accent)) 7%, var(--surface));
+}
+
+a.card.cat-card:hover {
+  background: color-mix(in srgb, var(--cat-accent, var(--accent)) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--cat-accent, var(--accent)) 55%, var(--line));
+}
+
+[data-theme="dark"] a.card.cat-card {
+  background: color-mix(in srgb, var(--cat-accent, var(--accent)) 13%, var(--surface));
+}
+
+a.card.sheet-card {
+  border-top: 4px solid var(--sheet-accent, var(--accent));
+}
+
+.panel.sheet-panel {
+  border-left: 5px solid var(--sheet-accent, var(--accent));
+}
+
+.badge.cat {
+  color: var(--cat-accent, var(--accent));
+  background: color-mix(in srgb, var(--cat-accent, var(--accent)) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--cat-accent, var(--accent)) 40%, var(--surface));
+}
+
+.cat-hero {
+  border-left: 6px solid var(--cat-accent, var(--accent));
+  padding-left: 14px;
+  margin: 4px 0 8px;
+}
+
+.chip.rel {
+  color: var(--rel-color, var(--ink));
+  border-color: color-mix(in srgb, var(--rel-color, var(--line)) 45%, var(--line));
+  background: color-mix(in srgb, var(--rel-color, var(--surface)) 8%, var(--surface));
+}
+
+.chip.rel:hover {
+  border-color: var(--rel-color, var(--accent));
+  color: var(--rel-color, var(--accent));
 }
 
 @media (max-width: 860px) {

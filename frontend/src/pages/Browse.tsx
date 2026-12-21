@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
+import { categoryAccent } from "../colors";
 import { useI18n } from "../i18n";
 
 interface Cluster {
@@ -33,15 +35,23 @@ export default function Browse() {
 
   if (category) {
     const cluster = clusters.find((item) => item.key === category);
+    const accent = categoryAccent(category);
     return (
       <div>
-        <h1>{category}</h1>
-        <p className="muted">
-          {cluster ? `${cluster.members.length} ${t("browse.count")}` : t("common.loading")}
-        </p>
+        <div className="cat-hero" style={{ "--cat-accent": accent } as CSSProperties}>
+          <h1>{category}</h1>
+          <p className="muted">
+            {cluster ? `${cluster.members.length} ${t("browse.count")}` : t("common.loading")}
+          </p>
+        </div>
         <div className="card-grid">
           {(cluster?.members ?? []).map((name) => (
-            <Link key={name} className="card" to={`/c/${encodeURIComponent(name)}`}>
+            <Link
+              key={name}
+              className="card cat-card"
+              style={{ "--cat-accent": accent } as CSSProperties}
+              to={`/c/${encodeURIComponent(name)}`}
+            >
               <h3>{name}</h3>
             </Link>
           ))}
@@ -55,7 +65,12 @@ export default function Browse() {
       <h1>{t("browse.title")}</h1>
       <div className="card-grid">
         {clusters.map((cluster) => (
-          <Link key={cluster.key} className="card" to={`/browse/${encodeURIComponent(cluster.key)}`}>
+          <Link
+            key={cluster.key}
+            className="card cat-card"
+            style={{ "--cat-accent": categoryAccent(cluster.key) } as CSSProperties}
+            to={`/browse/${encodeURIComponent(cluster.key)}`}
+          >
             <h3>{cluster.key}</h3>
             <p>
               {cluster.members.length} {t("browse.count")}

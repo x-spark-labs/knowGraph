@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { GraphEdge, GraphNode } from "../api";
 import SuggestionInput from "../components/SuggestionInput";
+import { CATEGORY_ACCENTS, RELATION_COLORS } from "../colors";
 import { useI18n } from "../i18n";
 
 const EDGE_KINDS = [
@@ -17,13 +18,10 @@ const EDGE_KINDS = [
 ];
 
 const EDGE_COLORS: Record<string, string> = {
-  similar: "#3b7dd8",
-  complementary: "#d97b29",
-  alternative: "#2f9e6f",
-  predefined: "#8a6bd1",
-  belongs_to: "#c9a227",
-  implemented_in: "#7a7f8a",
-  path: "#c2452d",
+  ...RELATION_COLORS,
+  belongs_to: "#FFD24C",
+  implemented_in: "#98A0AE",
+  path: "#FA4B2D",
 };
 
 type Mode = "neighborhood" | "path" | "clusters";
@@ -63,6 +61,12 @@ export default function GraphPage() {
         "source-arrow-color": color,
       },
     }));
+    const categoryStyles = Object.entries(CATEGORY_ACCENTS)
+      .filter(([name]) => name !== "Uncategorized")
+      .map(([name, color]) => ({
+        selector: `node[kind = "command"][category = "${name}"]`,
+        style: { "background-color": color },
+      }));
     const cy = cytoscape({
       container: containerRef.current,
       style: [
@@ -80,13 +84,40 @@ export default function GraphPage() {
           },
         },
         { selector: "node[kind = 'command']", style: { "background-color": "#0a6190" } },
+        ...categoryStyles,
         {
           selector: "node[kind = 'category']",
-          style: { "background-color": "#d9a441", shape: "round-rectangle" },
+          style: {
+            "background-color": "#d9a441",
+            shape: "round-rectangle",
+            width: 58,
+            height: 44,
+            label: "data(label)",
+            "font-size": 9,
+            color: "#3a2f12",
+            "text-valign": "center",
+            "text-halign": "center",
+            "text-wrap": "wrap",
+            "text-max-width": "64px",
+            "text-margin-y": 0,
+          },
         },
         {
           selector: "node[kind = 'family']",
-          style: { "background-color": "#7a7f8a", shape: "diamond" },
+          style: {
+            "background-color": "#7a7f8a",
+            shape: "diamond",
+            width: 52,
+            height: 42,
+            label: "data(label)",
+            "font-size": 9,
+            color: "#1c2430",
+            "text-valign": "center",
+            "text-halign": "center",
+            "text-wrap": "wrap",
+            "text-max-width": "60px",
+            "text-margin-y": 0,
+          },
         },
         {
           selector: "edge",
@@ -99,9 +130,9 @@ export default function GraphPage() {
           },
         },
         ...edgeKindStyles,
-        { selector: "node.path", style: { "background-color": "#c2452d" } },
+        { selector: "node.path", style: { "background-color": "#FA4B2D" } },
         { selector: "edge.path-edge", style: { width: 2.5 } },
-        { selector: "node:selected", style: { "border-width": 2, "border-color": "#c2452d" } },
+        { selector: "node:selected", style: { "border-width": 2, "border-color": "#FF6B6B" } },
       ],
       layout: { name: "cose", animate: false },
     });
@@ -235,7 +266,13 @@ export default function GraphPage() {
             family: clusterBy === "family" ? cluster.key : "",
           });
           for (const member of cluster.members) {
-            nodes.set(member, { id: member, label: member, kind: "command", category: "", family: "" });
+            nodes.set(member, {
+              id: member,
+              label: member,
+              kind: "command",
+              category: clusterBy === "category" ? cluster.key : "",
+              family: clusterBy === "family" ? cluster.key : "",
+            });
             edges.push({
               source: member,
               target: clusterId,

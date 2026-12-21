@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { api } from "../api";
 import type { Cheatsheet } from "../api";
 import CopyButton from "../components/CopyButton";
+import { sheetAccent } from "../colors";
 import { useI18n } from "../i18n";
 
 export default function Cheatsheets() {
@@ -25,7 +27,11 @@ export default function Cheatsheets() {
       {loading && <div className="skeleton" />}
       {!loading && !error && sheets.length === 0 && <p className="muted">{t("common.empty")}</p>}
       {sheets.map((sheet) => (
-        <section className="panel" key={sheet.slug} style={{ marginTop: 16 }}>
+        <section
+          className="panel sheet-panel"
+          key={sheet.slug}
+          style={{ "--sheet-accent": sheetAccent(sheet.slug), marginTop: 16 } as CSSProperties}
+        >
           <h2>{sheet.title[lang]}</h2>
           <p className="muted">{sheet.hint[lang]}</p>
           {sheet.items.map((item) => (

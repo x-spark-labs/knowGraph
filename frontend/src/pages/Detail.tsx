@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, Snapshot } from "../api";
 import CopyButton from "../components/CopyButton";
+import { RELATION_COLORS, categoryColor } from "../colors";
 import { useI18n } from "../i18n";
 
 const RELATION_ORDER = ["similar", "complementary", "alternative", "predefined"] as const;
@@ -69,7 +71,14 @@ export default function Detail() {
     <div>
       <div className="detail-title">
         <h1>{snapshot.name}</h1>
-        {snapshot.category && <span className="badge">{snapshot.category}</span>}
+        {snapshot.category && (
+          <span
+            className="badge cat"
+            style={{ "--cat-accent": categoryColor(snapshot.category).accent } as CSSProperties}
+          >
+            {snapshot.category}
+          </span>
+        )}
         {snapshot.family && <span className="badge">{snapshot.family}</span>}
       </div>
       <p className="muted">{description}</p>
@@ -193,7 +202,12 @@ export default function Detail() {
                   <h4>{t(`relations.${kind}`)}</h4>
                   <div className="chips">
                     {names.map((related) => (
-                      <Link key={related} className="chip" to={`/c/${encodeURIComponent(related)}`}>
+                      <Link
+                        key={related}
+                        className="chip rel"
+                        style={{ "--rel-color": RELATION_COLORS[kind] ?? "#98A0AE" } as CSSProperties}
+                        to={`/c/${encodeURIComponent(related)}`}
+                      >
                         {related}
                       </Link>
                     ))}

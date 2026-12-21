@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, Cheatsheet, SearchHit } from "../api";
 import SearchBox from "../components/SearchBox";
+import { categoryColor, sheetAccent } from "../colors";
 import { useI18n } from "../i18n";
 
 interface Cluster {
@@ -108,7 +110,12 @@ export default function Home() {
           <h2 className="section-title">{t("home.categories")}</h2>
           <div className="card-grid">
             {clusters.map((cluster) => (
-              <Link key={cluster.key} className="card" to={`/browse/${encodeURIComponent(cluster.key)}`}>
+              <Link
+                key={cluster.key}
+                className="card cat-card"
+                style={{ "--cat-accent": categoryColor(cluster.key).accent } as CSSProperties}
+                to={`/browse/${encodeURIComponent(cluster.key)}`}
+              >
                 <h3>{cluster.key}</h3>
                 <p>
                   {cluster.members.length} {t("browse.count")}
@@ -120,7 +127,12 @@ export default function Home() {
           <h2 className="section-title">{t("home.cheatsheets")}</h2>
           <div className="card-grid">
             {sheets.map((sheet) => (
-              <Link key={sheet.slug} className="card" to="/cheatsheets">
+              <Link
+                key={sheet.slug}
+                className="card sheet-card"
+                style={{ "--sheet-accent": sheetAccent(sheet.slug) } as CSSProperties}
+                to="/cheatsheets"
+              >
                 <h3>{sheet.title[lang]}</h3>
                 <p>{sheet.hint[lang]}</p>
               </Link>
