@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { GraphEdge, GraphNode } from "../api";
 import SuggestionInput from "../components/SuggestionInput";
-import { CATEGORY_ACCENTS, RELATION_COLORS } from "../colors";
+import { RELATION_COLORS } from "../colors";
 import { useI18n } from "../i18n";
 
 const EDGE_KINDS = [
@@ -19,9 +19,10 @@ const EDGE_KINDS = [
 
 const EDGE_COLORS: Record<string, string> = {
   ...RELATION_COLORS,
-  belongs_to: "#FFD24C",
+  complementary: "#E0A93B",
+  belongs_to: "#E0A93B",
   implemented_in: "#98A0AE",
-  path: "#FA4B2D",
+  path: "#269e79",
 };
 
 type Mode = "neighborhood" | "path" | "clusters";
@@ -61,12 +62,6 @@ export default function GraphPage() {
         "source-arrow-color": color,
       },
     }));
-    const categoryStyles = Object.entries(CATEGORY_ACCENTS)
-      .filter(([name]) => name !== "Uncategorized")
-      .map(([name, color]) => ({
-        selector: `node[kind = "command"][category = "${name}"]`,
-        style: { "background-color": color },
-      }));
     const cy = cytoscape({
       container: containerRef.current,
       style: [
@@ -74,44 +69,52 @@ export default function GraphPage() {
           selector: "node",
           style: {
             label: "data(label)",
-            "font-size": 10,
-            color: "#5b6270",
-            "background-color": "#8fb8cc",
+            "font-size": 11,
+            "font-weight": 600,
+            color: "#334155",
+            "background-color": "#eef4ff",
+            "border-color": "#2f6fed",
+            "border-width": 1.6,
             "text-valign": "bottom",
-            "text-margin-y": 4,
-            width: 18,
-            height: 18,
+            "text-margin-y": 5,
+            "text-background-color": "#ffffff",
+            "text-background-opacity": 0.82,
+            "text-background-padding": "2px",
+            "text-background-shape": "roundrectangle",
+            width: 22,
+            height: 22,
           },
         },
-        { selector: "node[kind = 'command']", style: { "background-color": "#0a6190" } },
-        ...categoryStyles,
         {
           selector: "node[kind = 'category']",
           style: {
-            "background-color": "#d9a441",
+            "background-color": "#FFF6D8",
+            "border-color": "#E0A93B",
+            "border-width": 1.8,
             shape: "round-rectangle",
-            width: 58,
-            height: 44,
+            width: 62,
+            height: 40,
             label: "data(label)",
-            "font-size": 9,
-            color: "#3a2f12",
+            "font-size": 10,
+            color: "#92400e",
             "text-valign": "center",
             "text-halign": "center",
             "text-wrap": "wrap",
-            "text-max-width": "64px",
+            "text-max-width": "62px",
             "text-margin-y": 0,
           },
         },
         {
           selector: "node[kind = 'family']",
           style: {
-            "background-color": "#7a7f8a",
+            "background-color": "#e5e7eb",
+            "border-color": "#9ca3af",
             shape: "diamond",
-            width: 52,
-            height: 42,
+            width: 54,
+            height: 44,
             label: "data(label)",
-            "font-size": 9,
-            color: "#1c2430",
+            "font-size": 10,
+            color: "#374151",
             "text-valign": "center",
             "text-halign": "center",
             "text-wrap": "wrap",
@@ -122,22 +125,37 @@ export default function GraphPage() {
         {
           selector: "edge",
           style: {
-            width: 1,
-            "line-color": "#b9c2cc",
-            "target-arrow-color": "#b9c2cc",
+            width: 1.2,
+            "line-color": "#cbd5e1",
+            "target-arrow-color": "#cbd5e1",
             "target-arrow-shape": "triangle",
             "curve-style": "bezier",
           },
         },
         ...edgeKindStyles,
-        { selector: "node.path", style: { "background-color": "#FA4B2D" } },
-        { selector: "edge.path-edge", style: { width: 2.5 } },
-        { selector: "node:selected", style: { "border-width": 2, "border-color": "#FF6B6B" } },
+        {
+          selector: "node.focus",
+          style: {
+            "background-color": "#269e79",
+            "border-color": "#157f60",
+            "border-width": 2.4,
+            color: "#065f46",
+          },
+        },
+        { selector: "node.path", style: { "background-color": "#2E8B68", "border-color": "#157f60" } },
+        {
+          selector: "edge.path-edge",
+          style: { width: 2.8, "line-color": "#2E8B68", "target-arrow-color": "#2E8B68" },
+        },
+        { selector: "node.selected", style: { "border-width": 3, "border-color": "#E0A93B" } },
+        { selector: "node.dim", style: { opacity: 0.2 } },
+        { selector: "edge.dim", style: { opacity: 0.14 } },
       ],
       layout: { name: "cose", animate: false },
     });
     cy.on("tap", "node", (event) => {
-      const data = event.target.data();
+      const node = event.target;
+      const data = node.data();
       setSelected({
         id: data.id,
         label: data.label,
@@ -145,9 +163,23 @@ export default function GraphPage() {
         category: data.category ?? "",
         family: data.family ?? "",
       });
+      cy.elements().removeClass("selected dim");
+      node.addClass("selected");
+      const neighborhood = node.closedNeighborhood();
+      cy.nodes().forEach((item) => {
+        if (item.id() === node.id()) return;
+        if (!neighborhood.contains(item)) item.addClass("dim");
+      });
+      cy.edges().forEach((edge) => {
+        const connected = edge.source().id() === node.id() || edge.target().id() === node.id();
+        if (!connected) edge.addClass("dim");
+      });
     });
     cy.on("tap", (event) => {
-      if (event.target === cy) setSelected(null);
+      if (event.target === cy) {
+        setSelected(null);
+        cy.elements().removeClass("selected dim");
+      }
     });
     cyRef.current = cy;
     return () => {
@@ -161,6 +193,7 @@ export default function GraphPage() {
     edges: GraphEdge[],
     highlight: Set<string>,
     pathPairs: Set<string>,
+    focusId?: string,
   ) {
     const cy = cyRef.current;
     if (!cy) return;
@@ -189,12 +222,23 @@ export default function GraphPage() {
     cy.nodes()
       .filter((node) => highlight.has(node.id()))
       .addClass("path");
+    if (highlight.size > 0) {
+      cy.nodes().forEach((node) => {
+        if (!highlight.has(node.id())) node.addClass("dim");
+      });
+    }
+    if (focusId) {
+      const focus = cy.getElementById(focusId);
+      if (focus.nonempty()) focus.addClass("focus");
+    }
     cy.edges().forEach((edge) => {
       const data = edge.data();
       const forward = `${data.source}->${data.target}`;
       const backward = `${data.target}->${data.source}`;
       if (pathPairs.has(forward) || pathPairs.has(backward)) {
         edge.addClass("path-edge");
+      } else if (highlight.size > 0) {
+        edge.addClass("dim");
       }
     });
     cy.layout({ name: "cose", animate: false }).run();
@@ -222,7 +266,7 @@ export default function GraphPage() {
     try {
       if (mode === "neighborhood") {
         const result = await api.neighborhood(start, depth, edgeTypes);
-        render(result.nodes, result.edges, new Set(), new Set());
+        render(result.nodes, result.edges, new Set(), new Set(), start);
       } else if (mode === "path") {
         const result = await api.path(start, target);
         setPath(result.path);
@@ -251,6 +295,7 @@ export default function GraphPage() {
           [...hood.edges, ...extraEdges],
           new Set(result.path),
           pairs,
+          start,
         );
       } else {
         const data = await api.clusters(clusterBy);
@@ -303,18 +348,20 @@ export default function GraphPage() {
 
   return (
     <div>
-      <h1>{t("graph.title")}</h1>
+      <span className="section-tag">{t("nav.graph")}</span>
+      <div className="page-head">
+        <h1>{t("graph.title")}</h1>
+        <span className="muted section-meta">{t("graph.selectHint")}</span>
+      </div>
       {error && <div className="error-banner">{error}</div>}
       <div className="graph-layout">
-        <div className="graph-panel">
-          <div className="settings-row">
-            <label>{t("graph.mode")}</label>
-            <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-              <option value="neighborhood">{t("graph.mode.neighborhood")}</option>
-              <option value="path">{t("graph.mode.path")}</option>
-              <option value="clusters">{t("graph.mode.clusters")}</option>
-            </select>
-          </div>
+        <aside className="panel graph-controls">
+          <div className="panel-label">{t("graph.mode")}</div>
+          <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+            <option value="neighborhood">{t("graph.mode.neighborhood")}</option>
+            <option value="path">{t("graph.mode.path")}</option>
+            <option value="clusters">{t("graph.mode.clusters")}</option>
+          </select>
 
           {mode !== "clusters" && (
             <div className="settings-row">
@@ -360,7 +407,7 @@ export default function GraphPage() {
               <div className="filter-row">
                 <span>{t("graph.edgeTypes")}</span>
                 {EDGE_KINDS.map((kind) => (
-                  <label key={kind} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <label key={kind} className="check-row">
                     <input
                       type="checkbox"
                       checked={edgeTypes.includes(kind)}
@@ -379,35 +426,12 @@ export default function GraphPage() {
             </>
           )}
 
-          <button className="primary" onClick={run}>
+          <button className="btn-blue full" onClick={run}>
             {mode === "path" ? t("graph.findPath") : t("graph.query")}
           </button>
+        </aside>
 
-          {path.length > 0 && (
-            <div className="drawer">
-              <div className="chips">
-                {path.map((name) => (
-                  <Link key={name} className="chip" to={`/c/${encodeURIComponent(name)}`}>
-                    {name}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {selected && (
-            <div className="drawer">
-              <strong>{selected.label}</strong>
-              <p className="muted">
-                {selected.kind}
-                {selected.category ? ` · ${tc(selected.category)}` : ""}
-              </p>
-              <Link to={`/c/${encodeURIComponent(selected.id)}`}>{t("graph.openDetail")}</Link>
-            </div>
-          )}
-        </div>
-
-        <div>
+        <div className="graph-center">
           {loading && <p className="muted graph-loading">{t("common.loading")}</p>}
           <div className="graph-canvas" ref={containerRef} />
           <div className="legend">
@@ -420,6 +444,36 @@ export default function GraphPage() {
             ))}
           </div>
         </div>
+
+        <aside className="panel graph-detail">
+          <div className="panel-label">{t("graph.selected")}</div>
+          {selected ? (
+            <div className="graph-selected">
+              <h3 className="mono">{selected.label}</h3>
+              <div className="muted">
+                {selected.kind}
+                {selected.category ? ` · ${tc(selected.category)}` : ""}
+              </div>
+              <Link className="btn full" to={`/c/${encodeURIComponent(selected.id)}`}>
+                {t("graph.openDetail")}
+              </Link>
+            </div>
+          ) : (
+            <p className="muted">{t("graph.selectHint")}</p>
+          )}
+          {path.length > 0 && (
+            <div className="graph-path">
+              <h4>{t("relations.path")}</h4>
+              <div className="chips">
+                {path.map((name) => (
+                  <Link key={name} className="chip" to={`/c/${encodeURIComponent(name)}`}>
+                    {name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </aside>
       </div>
     </div>
   );

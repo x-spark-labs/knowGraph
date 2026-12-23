@@ -7,6 +7,7 @@ import Browse from "./pages/Browse";
 import Cheatsheets from "./pages/Cheatsheets";
 import Detail from "./pages/Detail";
 import Home from "./pages/Home";
+import ImportExport from "./pages/ImportExport";
 import Settings from "./pages/Settings";
 import { ThemeProvider } from "./theme";
 
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="browse" element={<Browse />} />
               <Route path="browse/:category" element={<Browse />} />
               <Route path="cheatsheets" element={<Cheatsheets />} />
+              <Route path="import-export" element={<ImportExport />} />
               <Route
                 path="graph"
                 element={

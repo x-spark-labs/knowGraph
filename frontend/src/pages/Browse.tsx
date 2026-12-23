@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { categoryAccent } from "../colors";
+import CategoryIcon from "../components/CategoryIcon";
+import { categoryColor } from "../colors";
 import { useI18n } from "../i18n";
 
 interface Cluster {
@@ -10,17 +11,13 @@ interface Cluster {
   members: string[];
 }
 
-function memberPreview(members: string[], lang: string, limit = 4): string {
-  const shown = members.slice(0, limit).join(lang === "zh" ? "、" : ", ");
-  return members.length > limit ? `${shown}…` : shown;
-}
-
 export default function Browse() {
   const { category } = useParams();
-  const { t, tc, lang } = useI18n();
+  const { t, tc } = useI18n();
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("");
 
   useEffect(() => {
     api
@@ -29,6 +26,21 @@ export default function Browse() {
       .catch((err) => setError(String(err)))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    setFilter("");
+  }, [category]);
+
+  const active = useMemo(
+    () => (category ? clusters.find((item) => item.key === category) : undefined),
+    [clusters, category],
+  );
+
+  const members = useMemo(() => {
+    const list = active?.members ?? [];
+    const query = filter.trim().toLowerCase();
+    return query ? list.filter((name) => name.toLowerCase().includes(query)) : list;
+  }, [active, filter]);
 
   if (error) {
     return <div className="error-banner">{error}</div>;
@@ -39,51 +51,105 @@ export default function Browse() {
   }
 
   if (category) {
-    const cluster = clusters.find((item) => item.key === category);
-    const accent = categoryAccent(category);
+    const color = categoryColor(category);
     return (
       <div>
-        <div className="cat-hero" style={{ "--cat-accent": accent } as CSSProperties}>
-          <h1>
-            {tc(category)}
-            {cluster && (lang === "zh" ? `(${cluster.members.length})` : ` (${cluster.members.length})`)}
+        <span className="section-tag">
+          {tc(category)}
+          {active ? ` · ${active.members.length}` : ""}
+        </span>
+        <div className="page-head">
+          <h1 className="cat-page-title">
+            <span
+              className="cat-icon"
+              style={
+                {
+                  "--cat-accent": color.accent,
+                  "--cat-soft": color.tint,
+                } as CSSProperties
+              }
+            >
+              <CategoryIcon category={category} size={18} />
+            </span>
+            {tc(category)}{" "}
+            <span className="muted cat-count-inline">{active?.members.length ?? 0}</span>
           </h1>
-          {!cluster && <p className="muted">{t("common.loading")}</p>}
+          <span className="muted section-meta">{t("browse.sortNote")}</span>
         </div>
-        <div className="card-grid">
-          {(cluster?.members ?? []).map((name) => (
+        <div className="filter-bar">
+          <input
+            type="search"
+            value={filter}
+            placeholder={t("browse.filter")}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        </div>
+        <div className="cmd-grid">
+          {members.map((name) => (
             <Link
               key={name}
-              className="card cat-card"
-              style={{ "--cat-accent": accent } as CSSProperties}
+              className="cmd-card"
+              style={{ "--cat-accent": color.accent, "--cat-soft": color.tint } as CSSProperties}
               to={`/c/${encodeURIComponent(name)}`}
             >
-              <h3>{name}</h3>
+              <div className="cmd-card-top">
+                <span className="name">{name}</span>
+                <span className="cat-arrow">→</span>
+              </div>
             </Link>
           ))}
         </div>
+        {members.length === 0 && <p className="muted">{t("common.empty")}</p>}
       </div>
     );
   }
 
   return (
     <div>
-      <h1>{t("browse.title")}</h1>
-      <div className="card-grid">
-        {clusters.map((cluster) => (
-          <Link
-            key={cluster.key}
-            className="card cat-card"
-            style={{ "--cat-accent": categoryAccent(cluster.key) } as CSSProperties}
-            to={`/browse/${encodeURIComponent(cluster.key)}`}
-          >
-            <h3>
-              {tc(cluster.key)}
-              {lang === "zh" ? `(${cluster.members.length})` : ` (${cluster.members.length})`}
-            </h3>
-            <p>{memberPreview(cluster.members, lang)}</p>
-          </Link>
-        ))}
+      <span className="section-tag">{t("browse.title")}</span>
+      <div className="page-head">
+        <h1>{t("browse.title")}</h1>
+        <span className="muted section-meta">
+          {clusters.length} {t("home.categoriesUnit")}
+        </span>
+      </div>
+      <div className="cat-grid">
+        {clusters.map((cluster) => {
+          const color = categoryColor(cluster.key);
+          return (
+            <Link
+              key={cluster.key}
+              className="cat-card"
+              style={
+                {
+                  "--cat-accent": color.accent,
+                  "--cat-soft": color.tint,
+                } as CSSProperties
+              }
+              to={`/browse/${encodeURIComponent(cluster.key)}`}
+            >
+              <div className="cat-top">
+                <span className="cat-icon">
+                  <CategoryIcon category={cluster.key} />
+                </span>
+                <div className="cat-meta">
+                  <div className="cat-title">{tc(cluster.key)}</div>
+                  <div className="cat-count">
+                    {cluster.members.length} {t("home.commandsUnit")}
+                  </div>
+                </div>
+                <span className="cat-arrow">→</span>
+              </div>
+              <div className="code-pills">
+                {cluster.members.slice(0, 4).map((member) => (
+                  <span className="code-pill" key={member}>
+                    {member}
+                  </span>
+                ))}
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

@@ -17,6 +17,8 @@ interface Props {
   nodes: CallGraphNode[];
   edges: CallGraphEdge[];
   centerLabel?: string;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
 }
 
 const VIEWPORT_HEIGHT = 540;
@@ -26,7 +28,7 @@ const ROOT_FONT = 22;
 const L1_FONT = 13;
 const L2_FONT = 12.5;
 const L3_FONT = 12.5;
-const FONT_FAMILY = '"Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+const FONT_FAMILY = '"SF Mono", "JetBrains Mono", Menlo, Consolas, monospace';
 const ELLIPSIS_LIMIT = 28;
 const COLUMN_GAP = 150;
 const ROW_GAP = 14;
@@ -524,10 +526,17 @@ interface Transform {
   k: number;
 }
 
-export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
+export default function CallGraph({
+  nodes,
+  edges,
+  centerLabel = "",
+  selectedId = null,
+  onSelect,
+}: Props) {
   const { t } = useI18n();
   const tree = useMemo(() => buildTree(nodes, edges, centerLabel), [nodes, edges, centerLabel]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [collapsedForTree, setCollapsedForTree] = useState<Tree | null>(null);
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -541,23 +550,60 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
   const draggedRef = useRef(false);
   const initializedRef = useRef(false);
 
-  // Start with first-level branches expanded (and second level for small graphs)
-  // so dense call trees stay readable instead of being scaled down to fit.
-  useEffect(() => {
-    if (!tree) return;
+  const selection = useMemo(() => {
+    if (!tree || !selectedId) return null;
+    let current: TreeNode | undefined = tree.allNodes.find((node) => node.id === selectedId);
+    if (!current) return null;
+    const pathNodes = new Set<string>();
+    const pathEdges = new Set<string>();
+    let child: TreeNode | undefined;
+    while (current) {
+      pathNodes.add(current.id);
+      if (child) pathEdges.add(`${current.id}\u0000${child.id}`);
+      child = current;
+      current = current.parent ?? undefined;
+    }
+    return { pathNodes, pathEdges };
+  }, [tree, selectedId]);
+
+  // Start with second-level branches collapsed for dense graphs so they stay
+  // readable instead of being scaled down to fit. Applied during render so the
+  // first centering pass already sees the collapsed layout.
+  if (tree !== collapsedForTree) {
+    setCollapsedForTree(tree);
     const next = new Set<string>();
-    if (tree.allNodes.length > 24) {
+    if (tree && tree.allNodes.length > 24) {
       for (const node of tree.allNodes) {
         if (node.depth >= 1 && node.children.length > 0) next.add(node.id);
       }
     }
     setCollapsed(next);
-  }, [tree]);
+  }
 
   const layout = useMemo(
     () => (tree ? layoutTree(tree, collapsed, edges) : null),
     [tree, collapsed, edges],
   );
+
+  // Selecting a function from the notes list should reveal it when an ancestor
+  // branch is collapsed.
+  useEffect(() => {
+    if (!tree || !selectedId) return;
+    const node = tree.allNodes.find((item) => item.id === selectedId);
+    if (!node) return;
+    const ancestors = new Set<string>();
+    let parent = node.parent;
+    while (parent) {
+      ancestors.add(parent.id);
+      parent = parent.parent;
+    }
+    setCollapsed((current) => {
+      if (![...ancestors].some((id) => current.has(id))) return current;
+      const next = new Set(current);
+      for (const id of ancestors) next.delete(id);
+      return next;
+    });
+  }, [tree, selectedId]);
 
   const centerRoot = () => {
     const el = viewportRef.current;
@@ -669,6 +715,19 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
     });
   };
 
+  const handleNodeClick = (node: TreeNode) => {
+    if (draggedRef.current) return;
+    if (onSelect) {
+      onSelect(selectedId === node.id ? null : node.id);
+      return;
+    }
+    toggle(node);
+  };
+
+  const handleNodeDoubleClick = (node: TreeNode) => {
+    if (onSelect) toggle(node);
+  };
+
   const expandAll = () => setCollapsed(new Set());
   const collapseBranches = () => {
     const next = new Set<string>();
@@ -727,6 +786,12 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onClick={(event) => {
+          if (!onSelect || draggedRef.current) return;
+          const target = event.target as Element;
+          if (target.closest(".mindmap-node")) return;
+          onSelect(null);
+        }}
       >
         <svg width="100%" height={VIEWPORT_HEIGHT} role="img" aria-label="call graph">
           <defs>
@@ -761,9 +826,16 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
           <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
             {layout.routes.map((route) => {
               if (!inView(route.source) && !inView(route.target)) return null;
+              const onPath = selection
+                ? selection.pathNodes.has(route.source.id) && selection.pathNodes.has(route.target.id)
+                : false;
+              const dimmed = selection ? !onPath : false;
               return (
                 <path
                   key={`cross-${route.source.id}->${route.target.id}`}
+                  className={`mindmap-edge is-cross${onPath ? " is-path" : ""}${
+                    dimmed ? " is-dim" : ""
+                  }`}
                   d={route.path}
                   fill="none"
                   stroke={route.accent}
@@ -781,9 +853,14 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
 
             {layout.edges.map((edge) => {
               if (!inView(edge.parent) && !inView(edge.child)) return null;
+              const onPath = selection
+                ? selection.pathEdges.has(`${edge.parent.id}\u0000${edge.child.id}`)
+                : false;
+              const dimmed = selection ? !onPath : false;
               return (
                 <path
                   key={`${edge.parent.id}->${edge.child.id}`}
+                  className={`mindmap-edge${onPath ? " is-path" : ""}${dimmed ? " is-dim" : ""}`}
                   d={edge.path}
                   fill="none"
                   stroke={edge.accent}
@@ -802,6 +879,9 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
               const branch = mindmapBranchColor(node.branch);
               const hasChildren = node.children.length > 0;
               const isCollapsed = collapsed.has(node.id);
+              const onPath = selection?.pathNodes.has(node.id) ?? false;
+              const isSelected = selection !== null && selectedId === node.id;
+              const dimmed = selection !== null && !onPath;
               const badgeX = node.x + node.w / 2 + 12;
               const badgeY = node.y;
               return (
@@ -809,8 +889,11 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
                   key={node.id}
                   className={`mindmap-node mindmap-depth-${Math.min(node.depth, 3)}${
                     hasChildren ? " is-toggle" : ""
+                  }${isSelected ? " is-selected" : ""}${onPath ? " is-path" : ""}${
+                    dimmed ? " is-dim" : ""
                   }`}
-                  onClick={() => toggle(node)}
+                  onClick={() => handleNodeClick(node)}
+                  onDoubleClick={() => handleNodeDoubleClick(node)}
                 >
                   <title>{node.label}</title>
                   {node.depth === 0 && (
@@ -833,7 +916,7 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
                         y={node.y - node.h / 2}
                         width={node.w}
                         height={node.h}
-                        rx={8}
+                        rx={node.h / 2}
                         fill={branch.accent}
                       />
                       <text
@@ -856,7 +939,7 @@ export default function CallGraph({ nodes, edges, centerLabel = "" }: Props) {
                         y={node.y - node.h / 2}
                         width={node.w}
                         height={node.h}
-                        rx={8}
+                        rx={node.h / 2}
                         fill={branch.tint}
                       />
                       <text

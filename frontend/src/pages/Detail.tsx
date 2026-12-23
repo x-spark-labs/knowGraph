@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import type { Snapshot, SourceAnalysis, SourceFunction } from "../api";
+import type { Snapshot } from "../api";
+import { buildCallGraph, callGraphPath } from "../callGraphData";
 import CallGraph from "../components/CallGraph";
-import type { CallGraphEdge, CallGraphNode } from "../components/CallGraph";
 import CopyButton from "../components/CopyButton";
+import FunctionNotes from "../components/FunctionNotes";
+import HighlightedCommand from "../components/HighlightedCommand";
+import SelectedFunctionBar from "../components/SelectedFunctionBar";
 import { RELATION_COLORS, categoryColor } from "../colors";
 import { useI18n } from "../i18n";
 
@@ -29,6 +32,21 @@ function splitMoreInfo(text: string): { clean: string; url: string } {
     }
   }
   return { clean: text.trim(), url: "" };
+}
+
+function InlineCode({ text }: { text: string }) {
+  const parts = text.split(/(`[^`]+`)/g).filter(Boolean);
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.startsWith("`") && part.endsWith("`") ? (
+          <code key={index}>{part.slice(1, -1)}</code>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+    </>
+  );
 }
 
 function SourceFileTree({ filePath }: { filePath: string }) {
@@ -66,89 +84,6 @@ function SourceFileTree({ filePath }: { filePath: string }) {
   );
 }
 
-function fileLabel(path: string): string {
-  const parts = path.split("/");
-  return parts[parts.length - 1] || path;
-}
-
-function functionPurpose(sourceFunction: SourceFunction, lang: string): string {
-  return lang === "zh" && sourceFunction.purpose_zh
-    ? sourceFunction.purpose_zh
-    : sourceFunction.purpose;
-}
-
-interface CallGraphData {
-  nodes: CallGraphNode[];
-  edges: CallGraphEdge[];
-}
-
-function buildCallGraph(analysis: SourceAnalysis): CallGraphData | null {
-  const primaryNames = new Set(analysis.primary_functions.map((item) => item.name));
-  const functions: SourceFunction[] = [];
-  const seen = new Set<string>();
-  for (const item of [...analysis.primary_functions, ...analysis.secondary_functions]) {
-    if (seen.has(item.name)) continue;
-    seen.add(item.name);
-    functions.push(item);
-  }
-  if (functions.length === 0) return null;
-  // Function notes read in a-z order regardless of primary/secondary grouping.
-  functions.sort((a, b) => {
-    const left = a.name.toLowerCase();
-    const right = b.name.toLowerCase();
-    if (left < right) return -1;
-    if (left > right) return 1;
-    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-  });
-
-  const edgeSet = new Set<string>();
-  const edges: Array<[string, string]> = [];
-  for (const sourceFunction of functions) {
-    const targets = analysis.call_chain[sourceFunction.name] ?? [];
-    for (const target of targets) {
-      if (target === sourceFunction.name || !seen.has(target)) continue;
-      const key = `${sourceFunction.name}\u0000${target}`;
-      if (edgeSet.has(key)) continue;
-      edgeSet.add(key);
-      edges.push([sourceFunction.name, target]);
-    }
-  }
-  if (edges.length === 0) return null;
-
-  const adjacency = new Map<string, string[]>();
-  for (const [sourceName, targetName] of edges) {
-    const list = adjacency.get(sourceName) ?? [];
-    list.push(targetName);
-    adjacency.set(sourceName, list);
-  }
-  const depths = new Map<string, number>();
-  const queue: string[] = [];
-  for (const item of functions) {
-    if (primaryNames.has(item.name)) {
-      depths.set(item.name, 0);
-      queue.push(item.name);
-    }
-  }
-  while (queue.length > 0) {
-    const current = queue.shift() as string;
-    const currentDepth = depths.get(current) ?? 0;
-    for (const target of adjacency.get(current) ?? []) {
-      if (depths.has(target)) continue;
-      depths.set(target, currentDepth + 1);
-      queue.push(target);
-    }
-  }
-
-  const nodes: CallGraphNode[] = functions.map((item) => ({
-    ...item,
-    depth: depths.get(item.name) ?? 0,
-  }));
-  return {
-    nodes,
-    edges: edges.map(([source, target]) => ({ source, target })),
-  };
-}
-
 export default function Detail() {
   const { name = "" } = useParams();
   const { t, tc, lang } = useI18n();
@@ -158,12 +93,15 @@ export default function Detail() {
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"quick" | "full">("quick");
   const [pipelines, setPipelines] = useState<string[][]>([]);
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSnapshot(null);
     setError("");
     setTab("quick");
     setPipelines([]);
+    setSelectedName(null);
     api
       .command(name)
       .then(setSnapshot)
@@ -201,6 +139,15 @@ export default function Detail() {
     [snapshot],
   );
 
+  const selectedNode = useMemo(
+    () => (callGraph && selectedName ? callGraph.nodes.find((node) => node.name === selectedName) ?? null : null),
+    [callGraph, selectedName],
+  );
+  const selectedPath = useMemo(
+    () => (callGraph && selectedName ? callGraphPath(callGraph, selectedName) : []),
+    [callGraph, selectedName],
+  );
+
   if (error) {
     return <div className="error-banner">{error}</div>;
   }
@@ -216,21 +163,25 @@ export default function Detail() {
 
   return (
     <div>
-      <div className="detail-title">
-        <h1>{snapshot.name}</h1>
-        {snapshot.category && (
-          <span
-            className="badge cat"
-            style={{ "--cat-accent": categoryColor(snapshot.category).accent } as CSSProperties}
-          >
-            {tc(snapshot.category)}
-          </span>
-        )}
-        {snapshot.family && <span className="badge">{snapshot.family}</span>}
-      </div>
-      <p className="muted">{description}</p>
+      <header className="detail-head">
+        <div className="detail-title">
+          <h1>{snapshot.name}</h1>
+          {snapshot.category && (
+            <span
+              className="badge cat"
+              style={{ "--cat-accent": categoryColor(snapshot.category).accent } as CSSProperties}
+            >
+              {tc(snapshot.category)}
+            </span>
+          )}
+          {snapshot.family && <span className="badge family">{snapshot.family}</span>}
+        </div>
+        <p className="muted detail-intro">
+          <InlineCode text={description} />
+        </p>
+      </header>
 
-      <div className="tabs" role="tablist">
+      <div className="tabs segmented" role="tablist">
         <button
           role="tab"
           aria-selected={tab === "quick"}
@@ -250,24 +201,31 @@ export default function Detail() {
       </div>
 
       <div className="detail-grid">
-        <div>
+        <div className="detail-main">
           <section className="panel">
-            <h2>{t("detail.usage")}</h2>
-            <code>{snapshot.usage || snapshot.name}</code>
+            <div className="panel-label">{t("detail.synopsis")}</div>
+            <div className="usage-block">
+              <HighlightedCommand command={snapshot.usage || snapshot.name} />
+            </div>
           </section>
 
           <section className="panel">
-            <h2>{t("detail.examples")}</h2>
+            <div className="panel-head">
+              <h2>{t("detail.examples")}</h2>
+              <span className="muted section-meta">{t("home.sceneHint")}</span>
+            </div>
             {snapshot.examples.length === 0 && <p className="muted">{t("common.empty")}</p>}
             {examples.map((example) => (
-              <div className="example" key={example}>
-                <code>{example}</code>
+              <div className="example-row" key={example}>
+                <HighlightedCommand command={example} />
                 <CopyButton value={example} />
               </div>
             ))}
             {tab === "quick" && snapshot.examples.length > quickExamples.length && (
               <p>
-                <button onClick={() => setTab("full")}>{t("detail.full")}</button>
+                <button type="button" className="btn" onClick={() => setTab("full")}>
+                  {t("detail.full")}
+                </button>
               </p>
             )}
           </section>
@@ -301,25 +259,37 @@ export default function Detail() {
               <SourceFileTree filePath={snapshot.source_analysis.file_path} />
               {callGraph && (
                 <>
-                  <h4>{t("detail.callGraph")}</h4>
+                  <div className="panel-head">
+                    <h4>{t("detail.callGraph")}</h4>
+                    <span className="muted section-meta">{t("io.selectHint")}</span>
+                  </div>
                   <CallGraph
                     nodes={callGraph.nodes}
                     edges={callGraph.edges}
                     centerLabel={snapshot.name}
+                    selectedId={selectedName}
+                    onSelect={setSelectedName}
                   />
-                  <h4>{t("detail.functionNotes")}</h4>
-                  <div className="function-notes">
-                    {callGraph.nodes.map((sourceFunction) => (
-                      <div className="function-note" key={sourceFunction.name}>
-                        <div className="function-note-title">
-                          <code>{sourceFunction.name}()</code>
-                          <span className="muted">
-                            {fileLabel(sourceFunction.file_path)}:{sourceFunction.line_number}
-                          </span>
-                        </div>
-                        <p className="muted">{functionPurpose(sourceFunction, lang)}</p>
-                      </div>
-                    ))}
+                  <SelectedFunctionBar
+                    node={selectedNode}
+                    path={selectedPath}
+                    onClear={() => setSelectedName(null)}
+                    onLocate={() =>
+                      notesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                  />
+                  <div ref={notesRef}>
+                    <div className="panel-head">
+                      <h4>{t("detail.functionNotes")}</h4>
+                      <span className="muted section-meta">{t("io.fnListHint")}</span>
+                    </div>
+                    <FunctionNotes
+                      nodes={callGraph.nodes}
+                      selectedName={selectedName}
+                      pathNames={selectedPath}
+                      onSelect={setSelectedName}
+                      filterable
+                    />
                   </div>
                 </>
               )}
@@ -327,7 +297,7 @@ export default function Detail() {
           )}
         </div>
 
-        <aside>
+        <aside className="sticky-side">
           <section className="panel">
             <h2>{t("detail.relations")}</h2>
             {RELATION_ORDER.map((kind) => {
@@ -351,7 +321,11 @@ export default function Detail() {
                 </div>
               );
             })}
-            <button onClick={() => navigate(`/graph?start=${encodeURIComponent(name)}`)}>
+            <button
+              type="button"
+              className="btn full"
+              onClick={() => navigate(`/graph?start=${encodeURIComponent(name)}`)}
+            >
               {t("detail.openGraph")}
             </button>
           </section>
@@ -360,13 +334,13 @@ export default function Detail() {
             <section className="panel">
               <h2>{t("detail.pipelines")}</h2>
               {pipelines.slice(0, 3).map((commands, index) => (
-                <div className="chips" key={index} style={{ marginBottom: 8 }}>
+                <div className="pipeline" key={index}>
                   {commands.map((command, position) => (
-                    <span key={`${command}-${position}`}>
-                      <Link className="chip" to={`/c/${encodeURIComponent(command)}`}>
+                    <span key={`${command}-${position}`} className="pipeline-step">
+                      <Link className="p" to={`/c/${encodeURIComponent(command)}`}>
                         {command}
                       </Link>
-                      {position < commands.length - 1 && <span className="muted"> → </span>}
+                      {position < commands.length - 1 && <span className="muted">→</span>}
                     </span>
                   ))}
                 </div>
@@ -376,7 +350,7 @@ export default function Detail() {
 
           <section className="panel">
             <h2>{t("detail.local")}</h2>
-            <button onClick={refresh} disabled={refreshing}>
+            <button type="button" className="btn full" onClick={refresh} disabled={refreshing}>
               {refreshing ? t("common.loading") : t("detail.refresh")}
             </button>
             <p className="kbd-hint">

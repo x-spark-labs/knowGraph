@@ -27,6 +27,7 @@ export default function Settings() {
 
   return (
     <div>
+      <span className="section-tag">{t("nav.settings")}</span>
       <h1>{t("settings.title")}</h1>
       <div className="settings-grid">
         <div className="settings-row">

@@ -51,6 +51,20 @@ export interface SourceAnalysis {
   call_chain: Record<string, string[]>;
 }
 
+export interface SourceInputFile {
+  path: string;
+  content: string;
+}
+
+export type ExportFormat = "markdown" | "txt" | "docx" | "json";
+
+export interface SourceExportPayload {
+  format: ExportFormat;
+  lang: "zh" | "en";
+  analysis?: SourceAnalysis;
+  command?: string;
+}
+
 export interface Snapshot {
   name: string;
   aliases: string[];
@@ -152,4 +166,34 @@ export const api = {
   cheatsheets: () => request<{ cheatsheets: Cheatsheet[] }>("/api/cheatsheets"),
   refresh: (name: string) =>
     request<Snapshot>(`/api/refresh/${encodeURIComponent(name)}`, { method: "POST" }),
+  sourceCommands: () => request<{ commands: string[] }>("/api/source/commands"),
+  analyzeSources: (files: SourceInputFile[], commandName = "") =>
+    request<SourceAnalysis>("/api/import/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files, command_name: commandName }),
+    }),
+  exportAnalysis: (payload: SourceExportPayload) => download("/api/export", payload),
 };
+
+async function download(
+  path: string,
+  body: unknown,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-KnowGraph-Token": getToken(),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const message = payload?.error?.message ?? response.statusText;
+    throw new Error(`${response.status}: ${message}`);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename="?([^";]+)"?/.exec(disposition);
+  return { blob: await response.blob(), filename: match?.[1] ?? "export" };
+}

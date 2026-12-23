@@ -2,9 +2,22 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { api } from "../api";
 import type { Cheatsheet } from "../api";
+import CategoryIcon from "../components/CategoryIcon";
 import CopyButton from "../components/CopyButton";
+import HighlightedCommand from "../components/HighlightedCommand";
 import { sheetAccent } from "../colors";
 import { useI18n } from "../i18n";
+
+const SHEET_CATEGORY: Record<string, string> = {
+  logs: "Text Processing",
+  rename: "File Management",
+  archives: "Archiving & Compression",
+  stats: "Text Processing",
+  permissions: "Users & Sessions",
+  processes: "Processes & Jobs",
+  network: "System Information",
+  disk: "Disk & Storage",
+};
 
 export default function Cheatsheets() {
   const { t, lang } = useI18n();
@@ -22,31 +35,47 @@ export default function Cheatsheets() {
 
   return (
     <div>
-      <h1>{t("cheatsheets.title")}</h1>
+      <span className="section-tag">{t("nav.cheatsheets")}</span>
+      <div className="page-head">
+        <h1>{t("cheatsheets.title")}</h1>
+        <span className="muted section-meta">{t("home.sceneHint")}</span>
+      </div>
       {error && <div className="error-banner">{error}</div>}
       {loading && <div className="skeleton" />}
       {!loading && !error && sheets.length === 0 && <p className="muted">{t("common.empty")}</p>}
-      {sheets.map((sheet) => (
-        <section
-          className="panel sheet-panel"
-          key={sheet.slug}
-          style={{ "--sheet-accent": sheetAccent(sheet.slug), marginTop: 16 } as CSSProperties}
-        >
-          <h2>{sheet.title[lang]}</h2>
-          <p className="muted">{sheet.hint[lang]}</p>
-          {sheet.items.map((item) => (
-            <div className="example" key={item.command}>
-              <div style={{ flex: 1 }}>
-                <code>{item.command}</code>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  {item.note[lang]}
-                </div>
+      <div className="scene-grid">
+        {sheets.map((sheet) => (
+          <section
+            className="scene-card"
+            key={sheet.slug}
+            style={{ "--sheet-accent": sheetAccent(sheet.slug) } as CSSProperties}
+          >
+            <div className="scene-head">
+              <span className="scene-icon">
+                <CategoryIcon
+                  category={SHEET_CATEGORY[sheet.slug] ?? "Text Processing"}
+                  size={18}
+                />
+              </span>
+              <div className="scene-meta">
+                <h2 className="scene-title">{sheet.title[lang]}</h2>
+                <div className="scene-desc">{sheet.hint[lang]}</div>
               </div>
-              <CopyButton value={item.command} />
             </div>
-          ))}
-        </section>
-      ))}
+            <div className="sheet-items">
+              {sheet.items.map((item) => (
+                <div className="sheet-item" key={item.command}>
+                  <div className="scene-code">
+                    <HighlightedCommand command={item.command} />
+                    <CopyButton value={item.command} />
+                  </div>
+                  <div className="muted sheet-note">{item.note[lang]}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

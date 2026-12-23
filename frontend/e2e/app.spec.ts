@@ -93,3 +93,92 @@ test("detail refresh updates local data", async ({ page }) => {
   });
   await expect(page.locator(".error-banner")).toHaveCount(0);
 });
+
+test("import sources, preview the call graph and export markdown", async ({ page }) => {
+  await page.goto("/import-export");
+  await page.setInputFiles(".io-drop input[type=file]", {
+    name: "sample.c",
+    mimeType: "text/x-c",
+    buffer: Buffer.from(
+      "static int helper(void) { return 1; }\n" +
+        "static int worker(void) { return helper(); }\n" +
+        "int main(void) { return worker(); }\n",
+    ),
+  });
+  await page.getByRole("button", { name: "分析源码" }).click();
+  await expect(page.locator(".io-stats")).toContainText("函数: 3");
+  await expect(page.locator(".mindmap-node").first()).toBeVisible();
+  await expect(page.locator(".function-note").first()).toContainText("helper()");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出文件" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("sample-call-graph.md");
+});
+
+test("load an installed command into the import/export preview", async ({ page }) => {
+  await page.goto("/import-export");
+  const select = page.locator("#io-installed");
+  const loaded = await select
+    .waitFor({ state: "visible", timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!loaded, "deep pack not installed");
+  await page.selectOption("#io-installed", "cmp");
+  await page.getByRole("button", { name: "载入" }).click();
+  await expect(page.locator(".function-notes")).toContainText("cmp()");
+  await expect(page.locator(".mindmap-node").first()).toBeVisible();
+});
+
+test("call graph selection highlights the call path", async ({ page }) => {
+  await page.goto("/import-export");
+  const select = page.locator("#io-installed");
+  const loaded = await select
+    .waitFor({ state: "visible", timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!loaded, "deep pack not installed");
+  await page.selectOption("#io-installed", "cmp");
+  await page.getByRole("button", { name: "载入" }).click();
+  await page.waitForSelector(".mindmap-node");
+  await page.locator(".function-note").filter({ hasText: "block_compare()" }).click();
+  await expect(page.locator(".path-banner")).toContainText("main → cmp → block_compare");
+  await expect(page.locator(".function-note.is-active")).toContainText("block_compare()");
+  await expect(page.locator(".mindmap-node.is-selected")).toHaveCount(1);
+});
+
+test("more menu holds low-frequency pages and supports keyboard", async ({ page }) => {
+  await page.goto("/");
+  const visibleLinks = await page.locator("nav a:visible").allTextContents();
+  expect(visibleLinks).toEqual(["首页", "分类", "图谱", "速查表"]);
+
+  const trigger = page.getByRole("button", { name: "更多" });
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const items = menu.getByRole("menuitem");
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toHaveText("导入 / 导出");
+  await expect(items.nth(1)).toHaveText("设置");
+  await expect(items.nth(2)).toHaveText("关于");
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await page.getByRole("menuitem", { name: "设置" }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await trigger.click();
+  await page.locator("h1").click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
