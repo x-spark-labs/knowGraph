@@ -4,6 +4,27 @@ export interface ColorPair {
 }
 
 const LIGHT_ROW = ["#FFE066", "#FFB3B3", "#AEE8B2", "#6BE6D3", "#B5E6FF", "#70C8FF", "#7F8FE0"];
+
+export interface MindmapBranchColor {
+  accent: string;
+  tint: string;
+}
+
+/** Branch palette for the mind-map style call graph, in call order. */
+export const MINDMAP_BRANCH_COLORS: MindmapBranchColor[] = [
+  { accent: "#FF6B6B", tint: "#FDE8E8" },
+  { accent: "#FFA366", tint: "#FDF0E6" },
+  { accent: "#7CC69B", tint: "#EAF6EF" },
+  { accent: "#68D8C8", tint: "#E6F9F6" },
+  { accent: "#70C8FF", tint: "#E8F5FF" },
+  { accent: "#CB7EF0", tint: "#F6EAFD" },
+];
+
+export function mindmapBranchColor(index: number): MindmapBranchColor {
+  const size = MINDMAP_BRANCH_COLORS.length;
+  return MINDMAP_BRANCH_COLORS[((index % size) + size) % size];
+}
+
 const ACCENT_POOL = [
   "#FFD24C",
   "#FF6B6B",

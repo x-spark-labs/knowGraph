@@ -1,16 +1,157 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, Snapshot } from "../api";
+import { api } from "../api";
+import type { Snapshot, SourceAnalysis, SourceFunction } from "../api";
+import CallGraph from "../components/CallGraph";
+import type { CallGraphEdge, CallGraphNode } from "../components/CallGraph";
 import CopyButton from "../components/CopyButton";
 import { RELATION_COLORS, categoryColor } from "../colors";
 import { useI18n } from "../i18n";
 
 const RELATION_ORDER = ["similar", "complementary", "alternative", "predefined"] as const;
 
+/** Split the "More information / 更多信息" sentence out of a description,
+ *  so the intro shows clean text and the link is rendered separately in the
+ *  full-reference panel, jumping straight to the official manual page. */
+function splitMoreInfo(text: string): { clean: string; url: string } {
+  const patterns = [
+    /(更多信息)\s*[：:]\s*<([^>]+)>\s*。?/,
+    /(More information)\s*:\s*<([^>]+)>\s*\.?/,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match && match.index !== undefined) {
+      const clean = (text.slice(0, match.index) + text.slice(match.index + match[0].length))
+        .replace(/\s+$/g, "")
+        .trim();
+      return { clean, url: match[2] };
+    }
+  }
+  return { clean: text.trim(), url: "" };
+}
+
+function SourceFileTree({ filePath }: { filePath: string }) {
+  const files = filePath
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const groups = new Map<string, string[]>();
+  for (const file of files) {
+    const slash = file.lastIndexOf("/");
+    const dir = slash >= 0 ? file.slice(0, slash + 1) : "";
+    const fileName = slash >= 0 ? file.slice(slash + 1) : file;
+    const list = groups.get(dir) ?? [];
+    list.push(fileName);
+    groups.set(dir, list);
+  }
+  return (
+    <div className="file-tree">
+      {Array.from(groups.entries()).map(([dir, names]) => (
+        <details key={dir || "."} open={files.length <= 12}>
+          <summary>
+            <code>{dir || "."}</code>
+          </summary>
+          <div className="file-tree-files">
+            {names.map((fileName, index) => (
+              <div key={fileName}>
+                <span className="muted">{index === names.length - 1 ? "└─" : "├─"}</span>{" "}
+                <code>{fileName}</code>
+              </div>
+            ))}
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+function fileLabel(path: string): string {
+  const parts = path.split("/");
+  return parts[parts.length - 1] || path;
+}
+
+function functionPurpose(sourceFunction: SourceFunction, lang: string): string {
+  return lang === "zh" && sourceFunction.purpose_zh
+    ? sourceFunction.purpose_zh
+    : sourceFunction.purpose;
+}
+
+interface CallGraphData {
+  nodes: CallGraphNode[];
+  edges: CallGraphEdge[];
+}
+
+function buildCallGraph(analysis: SourceAnalysis): CallGraphData | null {
+  const primaryNames = new Set(analysis.primary_functions.map((item) => item.name));
+  const functions: SourceFunction[] = [];
+  const seen = new Set<string>();
+  for (const item of [...analysis.primary_functions, ...analysis.secondary_functions]) {
+    if (seen.has(item.name)) continue;
+    seen.add(item.name);
+    functions.push(item);
+  }
+  if (functions.length === 0) return null;
+  // Function notes read in a-z order regardless of primary/secondary grouping.
+  functions.sort((a, b) => {
+    const left = a.name.toLowerCase();
+    const right = b.name.toLowerCase();
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+
+  const edgeSet = new Set<string>();
+  const edges: Array<[string, string]> = [];
+  for (const sourceFunction of functions) {
+    const targets = analysis.call_chain[sourceFunction.name] ?? [];
+    for (const target of targets) {
+      if (target === sourceFunction.name || !seen.has(target)) continue;
+      const key = `${sourceFunction.name}\u0000${target}`;
+      if (edgeSet.has(key)) continue;
+      edgeSet.add(key);
+      edges.push([sourceFunction.name, target]);
+    }
+  }
+  if (edges.length === 0) return null;
+
+  const adjacency = new Map<string, string[]>();
+  for (const [sourceName, targetName] of edges) {
+    const list = adjacency.get(sourceName) ?? [];
+    list.push(targetName);
+    adjacency.set(sourceName, list);
+  }
+  const depths = new Map<string, number>();
+  const queue: string[] = [];
+  for (const item of functions) {
+    if (primaryNames.has(item.name)) {
+      depths.set(item.name, 0);
+      queue.push(item.name);
+    }
+  }
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    const currentDepth = depths.get(current) ?? 0;
+    for (const target of adjacency.get(current) ?? []) {
+      if (depths.has(target)) continue;
+      depths.set(target, currentDepth + 1);
+      queue.push(target);
+    }
+  }
+
+  const nodes: CallGraphNode[] = functions.map((item) => ({
+    ...item,
+    depth: depths.get(item.name) ?? 0,
+  }));
+  return {
+    nodes,
+    edges: edges.map(([source, target]) => ({ source, target })),
+  };
+}
+
 export default function Detail() {
   const { name = "" } = useParams();
-  const { t, lang } = useI18n();
+  const { t, tc, lang } = useI18n();
   const navigate = useNavigate();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -55,6 +196,11 @@ export default function Detail() {
     }
   }
 
+  const callGraph = useMemo(
+    () => (snapshot?.source_analysis ? buildCallGraph(snapshot.source_analysis) : null),
+    [snapshot],
+  );
+
   if (error) {
     return <div className="error-banner">{error}</div>;
   }
@@ -62,8 +208,9 @@ export default function Detail() {
     return <div className="skeleton" />;
   }
 
-  const description =
+  const rawDescription =
     lang === "zh" && snapshot.description_zh ? snapshot.description_zh : snapshot.description;
+  const { clean: description, url: moreInfoUrl } = splitMoreInfo(rawDescription);
   const quickExamples = snapshot.examples.slice(0, 3);
   const examples = tab === "quick" ? quickExamples : snapshot.examples;
 
@@ -76,7 +223,7 @@ export default function Detail() {
             className="badge cat"
             style={{ "--cat-accent": categoryColor(snapshot.category).accent } as CSSProperties}
           >
-            {snapshot.category}
+            {tc(snapshot.category)}
           </span>
         )}
         {snapshot.family && <span className="badge">{snapshot.family}</span>}
@@ -137,56 +284,45 @@ export default function Detail() {
             </section>
           )}
 
-          {tab === "full" && (
+          {tab === "full" && moreInfoUrl && (
             <section className="panel">
               <h2>{t("detail.summary")}</h2>
-              <p style={{ whiteSpace: "pre-wrap" }}>{description}</p>
-              {snapshot.source_url && (
-                <p className="muted">
-                  <a href={snapshot.source_url} target="_blank" rel="noreferrer">
-                    {t("detail.source")}
-                  </a>{" "}
-                  {snapshot.license}
-                </p>
-              )}
+              <p className="muted">
+                <a href={moreInfoUrl} target="_blank" rel="noreferrer">
+                  {t("detail.officialDocs")}
+                </a>
+              </p>
             </section>
           )}
 
           {tab === "full" && snapshot.source_analysis && (
             <section className="panel">
               <h2>{t("detail.sourceStructure")}</h2>
-              <p className="muted">{snapshot.source_analysis.file_path}</p>
-              <h4>{t("detail.primaryFunctions")}</h4>
-              {snapshot.source_analysis.primary_functions.map((sourceFunction) => (
-                <div className="option-row" key={sourceFunction.name}>
-                  <code>{sourceFunction.name}</code>
-                  <span className="muted">
-                    {sourceFunction.purpose}
-                    {sourceFunction.callees.length > 0
-                      ? ` · → ${sourceFunction.callees.join(", ")}`
-                      : ""}
-                  </span>
-                </div>
-              ))}
-              {snapshot.source_analysis.secondary_functions.length > 0 && (
+              <SourceFileTree filePath={snapshot.source_analysis.file_path} />
+              {callGraph && (
                 <>
-                  <h4>{t("detail.secondaryFunctions")}</h4>
-                  <div className="chips">
-                    {snapshot.source_analysis.secondary_functions.map((sourceFunction) => (
-                      <span className="chip" key={sourceFunction.name}>
-                        {sourceFunction.name}
-                      </span>
+                  <h4>{t("detail.callGraph")}</h4>
+                  <CallGraph
+                    nodes={callGraph.nodes}
+                    edges={callGraph.edges}
+                    centerLabel={snapshot.name}
+                  />
+                  <h4>{t("detail.functionNotes")}</h4>
+                  <div className="function-notes">
+                    {callGraph.nodes.map((sourceFunction) => (
+                      <div className="function-note" key={sourceFunction.name}>
+                        <div className="function-note-title">
+                          <code>{sourceFunction.name}()</code>
+                          <span className="muted">
+                            {fileLabel(sourceFunction.file_path)}:{sourceFunction.line_number}
+                          </span>
+                        </div>
+                        <p className="muted">{functionPurpose(sourceFunction, lang)}</p>
+                      </div>
                     ))}
                   </div>
                 </>
               )}
-              <h4>{t("detail.callChain")}</h4>
-              {Object.entries(snapshot.source_analysis.call_chain).map(([source, targets]) => (
-                <div className="option-row" key={source}>
-                  <code>{source}</code>
-                  <span className="muted">→ {targets.join(", ") || "—"}</span>
-                </div>
-              ))}
             </section>
           )}
         </div>
