@@ -1,8 +1,8 @@
-"""Tree-sitter based C source analysis.
+"""Tree-sitter based C/C++ source analysis.
 
-Replaces the previous regex/brace-matching implementation. Parses complete
-translation units (.c and .h files), extracts function definitions, call
-relationships across files, and primary/secondary functions.
+Parses complete translation units (.c, .h, .cpp, .hpp, ... files), extracts
+function definitions, call relationships across files, and primary/secondary
+functions.
 """
 
 from __future__ import annotations
@@ -16,6 +16,10 @@ from knowgraph.domain.models import SourceCommandAnalysis, SourceFunction
 _PRIORITY_FUNCTIONS = ["main", "process", "execute", "run", "parse"]
 _MAX_REACHABLE_FUNCTIONS = 40
 
+CPP_SUFFIXES = frozenset({".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".ipp", ".tpp", ".inl"})
+C_SUFFIXES = frozenset({".c", ".h"})
+SOURCE_SUFFIXES = C_SUFFIXES | CPP_SUFFIXES
+
 
 class CSourceAnalyzer:
     def __init__(self) -> None:
@@ -28,6 +32,23 @@ class CSourceAnalyzer:
                 "pip install -e '.[source]'"
             ) from exc
         self._parser = Parser(Language(tree_sitter_c.language()))
+        self._cpp_parser = None
+        try:
+            import tree_sitter_cpp
+        except ImportError:
+            tree_sitter_cpp = None
+        if tree_sitter_cpp is not None:
+            self._cpp_parser = Parser(Language(tree_sitter_cpp.language()))
+
+    def parser_for_path(self, file_path: str):
+        if Path(file_path).suffix.lower() in CPP_SUFFIXES:
+            if self._cpp_parser is None:
+                raise RuntimeError(
+                    "C++ support requires tree-sitter-cpp; install the source extra: "
+                    "pip install -e '.[source]'"
+                )
+            return self._cpp_parser
+        return self._parser
 
     def analyze_file(self, file_path: str, description: str = "") -> SourceCommandAnalysis:
         path = Path(file_path)
@@ -45,7 +66,7 @@ class CSourceAnalyzer:
         definitions: List[SourceFunction] = []
         for path, text in translation_units:
             source_bytes = text.encode("utf-8")
-            tree = self._parser.parse(source_bytes)
+            tree = self.parser_for_path(path).parse(source_bytes)
             self._collect_definitions(tree.root_node, source_bytes, path, definitions)
 
         by_name: Dict[str, List[SourceFunction]] = {}
@@ -178,11 +199,44 @@ class CSourceAnalyzer:
     @staticmethod
     def _declarator_name(declarator, source_bytes: bytes) -> Optional[str]:
         node = declarator
-        while node is not None and node.type != "identifier":
+        while node is not None:
+            if node.type == "identifier":
+                return source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+            if node.type == "qualified_identifier":
+                name = node.child_by_field_name("name")
+                if name is not None:
+                    node = name
+                    continue
             node = node.child_by_field_name("declarator")
-        if node is None:
+        # C++ declarators (methods, templates, operators) do not always expose
+        # a plain identifier: fall back to the text before the parameter list.
+        text = source_bytes[declarator.start_byte : declarator.end_byte].decode("utf-8", errors="replace")
+        head = text.split("(", 1)[0].strip()
+        head = head.rsplit("::", 1)[-1].strip()
+        match = re.search(r"[~A-Za-z_][A-Za-z0-9_]*$", head)
+        return match.group(0) if match else None
+
+    @staticmethod
+    def _call_target_name(target, source_bytes: bytes) -> Optional[str]:
+        if target is None:
             return None
-        return source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+        if target.type == "identifier":
+            return source_bytes[target.start_byte : target.end_byte].decode("utf-8", errors="replace")
+        if target.type == "field_expression":
+            field = target.child_by_field_name("field")
+            if field is not None:
+                return source_bytes[field.start_byte : field.end_byte].decode("utf-8", errors="replace")
+        if target.type == "qualified_identifier":
+            name = target.child_by_field_name("name")
+            if name is not None:
+                return CSourceAnalyzer._call_target_name(name, source_bytes)
+            text = source_bytes[target.start_byte : target.end_byte].decode("utf-8", errors="replace")
+            return text.rsplit("::", 1)[-1].strip() or None
+        if target.type == "template_function":
+            name = target.child_by_field_name("name")
+            if name is not None:
+                return CSourceAnalyzer._call_target_name(name, source_bytes)
+        return None
 
     def _collect_callees(self, body, source_bytes: bytes) -> List[str]:
         callees: List[str] = []
@@ -191,18 +245,7 @@ class CSourceAnalyzer:
             node = stack.pop()
             if node.type == "call_expression":
                 target = node.child_by_field_name("function")
-                name = None
-                if target is not None:
-                    if target.type == "identifier":
-                        name = source_bytes[target.start_byte : target.end_byte].decode(
-                            "utf-8", errors="replace"
-                        )
-                    elif target.type == "field_expression":
-                        field = target.child_by_field_name("field")
-                        if field is not None:
-                            name = source_bytes[field.start_byte : field.end_byte].decode(
-                                "utf-8", errors="replace"
-                            )
+                name = self._call_target_name(target, source_bytes)
                 if name and name not in callees:
                     callees.append(name)
             stack.extend(node.children)
@@ -268,15 +311,34 @@ class CSourceAnalyzer:
         (("add_", "append"), "Adds an entry to a data structure.", "向数据结构中添加条目。"),
     )
 
+    _EXACT_WORD_TOKENS = frozenset({"help", "usage", "version"})
+
+    @classmethod
+    def _matches_rule(cls, lowered: str, tokens: Sequence[str]) -> bool:
+        words = {word for word in re.split(r"[^a-z0-9]+", lowered) if word}
+        for token in tokens:
+            if token in cls._EXACT_WORD_TOKENS:
+                if token in words:
+                    return True
+            elif token in lowered:
+                return True
+        return False
+
+    @staticmethod
+    def _looks_like_help(body: str) -> bool:
+        return re.search(r"\b(?:usage|help)\b", body.lower()) is not None
+
     @classmethod
     def _infer_function_purpose(cls, name: str, body: str) -> str:
         lowered = name.lower()
         for tokens, english, _chinese in cls._PURPOSE_RULES:
-            if lowered == "main" and "main" in tokens:
+            if lowered == "main":
+                if "main" in tokens:
+                    return english
+                continue
+            if cls._matches_rule(lowered, tokens):
                 return english
-            if any(token in lowered for token in tokens) and lowered != "main":
-                return english
-        if "usage" in body.lower() or "help" in body.lower():
+        if cls._looks_like_help(body):
             return f"{name} handles help or usage related logic."
         return f"{name} participates in the command execution flow."
 
@@ -284,10 +346,12 @@ class CSourceAnalyzer:
     def _infer_function_purpose_zh(cls, name: str, body: str) -> str:
         lowered = name.lower()
         for tokens, _english, chinese in cls._PURPOSE_RULES:
-            if lowered == "main" and "main" in tokens:
+            if lowered == "main":
+                if "main" in tokens:
+                    return chinese
+                continue
+            if cls._matches_rule(lowered, tokens):
                 return chinese
-            if any(token in lowered for token in tokens) and lowered != "main":
-                return chinese
-        if "usage" in body.lower() or "help" in body.lower():
+        if cls._looks_like_help(body):
             return f"{name} 负责帮助或用法相关信息。"
         return f"{name} 参与命令的执行流程。"

@@ -6,24 +6,49 @@ validation, side effects only on POST, bound to localhost by default.
 
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from knowgraph import __version__
+from knowgraph.analysis.c_source_analyzer import SOURCE_SUFFIXES, CSourceAnalyzer
 from knowgraph.application.ports import CommandDataCollector, GraphStore
 from knowgraph.application.refresh import refresh_local_snapshot
+from knowgraph.application.source_export import export_source_analysis
+from knowgraph.domain.models import SourceCommandAnalysis
 from knowgraph.infrastructure.live_collector import LiveCommandCollector
 from knowgraph.infrastructure.search_index import SQLiteSearchIndex
 from knowgraph.infrastructure.snapshot_repository import SQLiteSnapshotRepository
 from knowgraph.infrastructure.sqlite_graph_store import SQLiteGraphStore
+
+MAX_IMPORT_FILES = 64
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+
+class ImportFile(BaseModel):
+    path: str
+    content: str
+
+
+class SourceImportRequest(BaseModel):
+    files: List[ImportFile] = Field(min_length=1, max_length=MAX_IMPORT_FILES)
+    command_name: str = ""
+
+
+class SourceExportRequest(BaseModel):
+    format: Literal["markdown", "txt", "docx", "json"] = "markdown"
+    lang: Literal["zh", "en"] = "zh"
+    command: Optional[str] = None
+    analysis: Optional[SourceCommandAnalysis] = None
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
@@ -124,6 +149,49 @@ def create_app(
         if snapshot is None:
             raise _error(404, "command_not_found", name)
         return snapshot.model_dump(mode="json")
+
+    @router.get("/source/commands")
+    def source_commands() -> dict:
+        return {"commands": repository.list_source_commands()}
+
+    @router.post("/import/analyze")
+    def import_analyze(request: SourceImportRequest) -> dict:
+        units = []
+        total = 0
+        for item in request.files:
+            name = Path(item.path).name or "source.c"
+            if Path(name).suffix.lower() not in SOURCE_SUFFIXES:
+                raise _error(400, "unsupported_file", f"unsupported source file: {name}")
+            total += len(item.content.encode("utf-8", errors="ignore"))
+            if total > MAX_IMPORT_BYTES:
+                raise _error(413, "import_too_large", f"source files exceed {MAX_IMPORT_BYTES} bytes")
+            units.append((name, item.content))
+        command_name = request.command_name.strip() or Path(units[0][0]).stem or "source"
+        command_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", command_name)
+        try:
+            analysis = CSourceAnalyzer().analyze_sources(units, command_name=command_name)
+        except RuntimeError as exc:
+            raise _error(400, "source_analysis_unavailable", str(exc)) from exc
+        return analysis.model_dump(mode="json")
+
+    @router.post("/export")
+    def export_analysis(request: SourceExportRequest) -> Response:
+        analysis = request.analysis
+        if analysis is None and request.command:
+            snapshot = repository.load_snapshot(request.command)
+            if snapshot is None:
+                raise _error(404, "command_not_found", request.command)
+            analysis = snapshot.source_analysis
+            if analysis is None:
+                raise _error(404, "source_analysis_missing", request.command)
+        if analysis is None:
+            raise _error(400, "missing_analysis", "provide analysis or command")
+        result = export_source_analysis(analysis, request.format, request.lang)
+        return Response(
+            content=result.content,
+            media_type=result.media_type,
+            headers={"Content-Disposition": f'attachment; filename="{result.filename}"'},
+        )
 
     @router.get("/cheatsheets")
     def list_cheatsheets() -> dict:

@@ -296,6 +296,14 @@ class SQLiteSnapshotRepository:
         names.update(row["name"] for row in self._load_all_rows(self.local_db_path, "local_snapshots"))
         return sorted(names)
 
+    def list_source_commands(self) -> List[str]:
+        """Installed commands that carry a source analysis (deep pack or local)."""
+        return [
+            snapshot.name
+            for snapshot in self.load_all_snapshots()
+            if snapshot.source_analysis is not None
+        ]
+
     def delete_snapshot(self, name: str) -> None:
         if self.local_db_path is None:
             raise RuntimeError("local database is not configured")
