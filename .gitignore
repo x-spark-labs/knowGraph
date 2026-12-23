@@ -68,9 +68,8 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 
-# Internal design docs (local only, never published)
-/docs/architecture.md
-/docs/adr-*.md
+# Local docs (design notes, screenshots) are never published
+/docs/
 
 # Translations
 *.mo
