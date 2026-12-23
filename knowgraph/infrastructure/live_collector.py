@@ -30,10 +30,11 @@ class LiveCommandCollector:
             raise ValueError("Command name is required")
 
         executable_path = shutil.which(name) or ""
-        man_content = self._read_man_page(name)
+        man_content, man_trusted = self._read_man_page(name)
         tldr_content = self._read_tldr_page(name)
         help_content = self._read_help_text(name, executable_path)
-        summary = self._read_whatis(name) or self._derive_summary(man_content, help_content, name)
+        derived_summary = self._derive_summary(man_content, help_content, name)
+        summary = (self._read_whatis(name) or derived_summary) if man_trusted else derived_summary
         version = self._read_version(name, executable_path)
         related_commands = self._infer_related_commands(name, man_content, tldr_content, help_content)
 
@@ -57,13 +58,32 @@ class LiveCommandCollector:
             metadata=metadata,
         )
 
-    def _read_man_page(self, command_name: str) -> str:
+    def _read_man_page(self, command_name: str) -> tuple[str, bool]:
         if not shutil.which("man"):
-            return ""
+            return "", True
         result = self._run(["man", command_name])
         if not result:
-            return ""
-        return self._strip_backspaces(result)
+            return "", True
+        text = self._strip_backspaces(result)
+        if not self._man_page_matches(command_name, text):
+            return "", False
+        return text, True
+
+    _NAME_SECTION_RE = re.compile(
+        r"^\s*NAME\s*$\n(.*?)(?:\n^\s*[A-Z][A-Z ]+\s*$|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+
+    def _man_page_matches(self, command_name: str, text: str) -> bool:
+        match = self._NAME_SECTION_RE.search(text)
+        if not match:
+            return True
+        name_block = match.group(1).strip()
+        if not name_block:
+            return True
+        first_line = name_block.splitlines()[0]
+        first_name = re.split(r"[,\s]", first_line, maxsplit=1)[0].strip()
+        return not first_name or first_name == command_name
 
     def _read_tldr_page(self, command_name: str) -> str:
         if not shutil.which("tldr"):
