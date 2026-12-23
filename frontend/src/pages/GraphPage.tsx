@@ -28,7 +28,7 @@ type Mode = "neighborhood" | "path" | "clusters";
 type ClusterBy = "category" | "family";
 
 export default function GraphPage() {
-  const { t } = useI18n();
+  const { t, tc } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [mode, setMode] = useState<Mode>((searchParams.get("mode") as Mode) || "neighborhood");
   const [start, setStart] = useState(searchParams.get("start") ?? "grep");
@@ -168,7 +168,7 @@ export default function GraphPage() {
       ...nodes.map((node) => ({
         data: {
           id: node.id,
-          label: node.label,
+          label: node.kind === "category" ? tc(node.label) : node.label,
           kind: node.kind,
           category: node.category,
           family: node.family,
@@ -260,7 +260,7 @@ export default function GraphPage() {
           const clusterId = `${clusterBy}:${cluster.key}`;
           nodes.set(clusterId, {
             id: clusterId,
-            label: cluster.key,
+            label: clusterBy === "category" ? tc(cluster.key) : cluster.key,
             kind: clusterBy === "family" ? "family" : "category",
             category: clusterBy === "category" ? cluster.key : "",
             family: clusterBy === "family" ? cluster.key : "",
@@ -400,7 +400,7 @@ export default function GraphPage() {
               <strong>{selected.label}</strong>
               <p className="muted">
                 {selected.kind}
-                {selected.category ? ` · ${selected.category}` : ""}
+                {selected.category ? ` · ${tc(selected.category)}` : ""}
               </p>
               <Link to={`/c/${encodeURIComponent(selected.id)}`}>{t("graph.openDetail")}</Link>
             </div>

@@ -139,6 +139,29 @@ def test_build_pack_is_deterministic_and_infers_relations(tmp_path: Path):
     assert "diff" in by_name["cmp"].relations.get("alternative", [])
 
 
+def test_zh_fallback_fills_pages_without_tldr_chinese(tmp_path: Path):
+    manifest, corpus_dir = prepare_corpus(tmp_path)
+    built = build_pack(manifest, corpus_dir, tmp_path / "pack-zh")
+    by_name = {snapshot.name: snapshot for snapshot in read_pack(built["pack_dir"]).snapshots}
+
+    # cmp has no zh.md in the fixture corpus; the curated table must fill it in.
+    assert by_name["cmp"].description_zh.startswith("逐字节比较两个文件")
+    assert "更多信息：<https://www.gnu.org/software/diffutils/" in by_name["cmp"].description_zh
+    # Commands with a tldr zh page keep that translation.
+    assert by_name["grep"].description_zh == "在文件中搜索匹配的模式。"
+    # Commands with neither source stay empty instead of inventing text.
+    assert by_name["ls"].description_zh == ""
+
+
+def test_zh_fallback_is_disabled_when_explicitly_empty(tmp_path: Path):
+    manifest, corpus_dir = prepare_corpus(tmp_path)
+    built = build_pack(
+        manifest, corpus_dir, tmp_path / "pack-nozh", zh_descriptions={}
+    )
+    by_name = {snapshot.name: snapshot for snapshot in read_pack(built["pack_dir"]).snapshots}
+    assert by_name["cmp"].description_zh == ""
+
+
 def test_pack_install_loads_knowledge_and_graph(tmp_path: Path):
     manifest, corpus_dir = prepare_corpus(tmp_path)
     cheatsheets_dir = write_cheatsheets(tmp_path)

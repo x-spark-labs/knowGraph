@@ -41,6 +41,7 @@ class SourceFunction(BaseModel):
     body: str = ""
     callees: List[str] = Field(default_factory=list)
     purpose: str = ""
+    purpose_zh: str = ""
 
 
 class SourceCommandAnalysis(BaseModel):

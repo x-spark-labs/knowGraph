@@ -12,6 +12,7 @@ from knowgraph.domain.models import CommandSnapshot
 class SearchHit:
     name: str
     summary: str = ""
+    summary_zh: str = ""
     score: float = 0.0
 
 

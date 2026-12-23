@@ -1,6 +1,7 @@
 export interface SearchHit {
   name: string;
   summary: string;
+  summary_zh: string;
   score: number;
 }
 
@@ -38,6 +39,7 @@ export interface SourceFunction {
   body: string;
   callees: string[];
   purpose: string;
+  purpose_zh: string;
 }
 
 export interface SourceAnalysis {

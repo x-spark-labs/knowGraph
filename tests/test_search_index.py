@@ -34,6 +34,14 @@ def test_full_text_search_ranks_matching_command(tmp_path: Path):
     assert hits[0].score != 0.0
 
 
+def test_search_returns_chinese_summary(tmp_path: Path):
+    index = build_index(tmp_path)
+    grep = next(hit for hit in index.search("search") if hit.name == "grep")
+    assert grep.summary_zh == "grep 描述"
+    ls = next(hit for hit in index.search("direc") if hit.name == "ls")
+    assert ls.summary_zh == "ls 描述"
+
+
 def test_search_supports_prefix_matching(tmp_path: Path):
     index = build_index(tmp_path)
     assert [hit.name for hit in index.search("direc")] == ["ls"]

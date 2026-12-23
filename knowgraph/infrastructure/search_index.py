@@ -24,6 +24,13 @@ def _match_expression(query: str) -> str:
     return " AND ".join('"{}"*'.format(token.replace('"', '""')) for token in tokens)
 
 
+def _zh_summary(description_zh: str) -> str:
+    """First sentence of the Chinese description, used as the zh search summary."""
+    if not description_zh:
+        return ""
+    return re.split(r"[。！？]", description_zh, maxsplit=1)[0].strip()[:200]
+
+
 class SQLiteSearchIndex:
     """SearchIndex implementation: FTS5 when available, LIKE fallback otherwise."""
 
@@ -69,7 +76,8 @@ class SQLiteSearchIndex:
                 expression = _match_expression(query)
                 rows = connection.execute(
                     f"""
-                    SELECT s.name AS name, s.summary AS summary, bm25({fts}) AS rank
+                    SELECT s.name AS name, s.summary AS summary,
+                           s.description_zh AS description_zh, bm25({fts}) AS rank
                     FROM {fts}
                     JOIN {table} s ON s.rowid = {fts}.rowid
                     WHERE {fts} MATCH ?
@@ -79,21 +87,32 @@ class SQLiteSearchIndex:
                     (expression, limit),
                 ).fetchall()
                 return [
-                    SearchHit(name=row["name"], summary=row["summary"], score=-float(row["rank"] or 0.0))
+                    SearchHit(
+                        name=row["name"],
+                        summary=row["summary"],
+                        summary_zh=_zh_summary(row["description_zh"] or ""),
+                        score=-float(row["rank"] or 0.0),
+                    )
                     for row in rows
                 ]
             except sqlite3.OperationalError:
                 pattern = f"%{query.strip()}%"
                 rows = connection.execute(
                     f"""
-                    SELECT name, summary FROM {table}
+                    SELECT name, summary, description_zh FROM {table}
                     WHERE name LIKE ? OR summary LIKE ? OR description LIKE ?
                     ORDER BY name LIMIT ?
                     """,
                     (pattern, pattern, pattern, limit),
                 ).fetchall()
                 return [
-                    SearchHit(name=row["name"], summary=row["summary"], score=0.0) for row in rows
+                    SearchHit(
+                        name=row["name"],
+                        summary=row["summary"],
+                        summary_zh=_zh_summary(row["description_zh"] or ""),
+                        score=0.0,
+                    )
+                    for row in rows
                 ]
         finally:
             connection.close()

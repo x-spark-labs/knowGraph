@@ -12,7 +12,7 @@ interface Cluster {
 }
 
 export default function Home() {
-  const { t, lang } = useI18n();
+  const { t, tc, lang } = useI18n();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -98,7 +98,7 @@ export default function Home() {
             {hits.map((hit) => (
               <Link key={hit.name} className="result-item" to={`/c/${encodeURIComponent(hit.name)}`}>
                 <strong>{hit.name}</strong>
-                <span>{hit.summary}</span>
+                <span>{lang === "zh" && hit.summary_zh ? hit.summary_zh : hit.summary}</span>
               </Link>
             ))}
           </div>
@@ -116,10 +116,7 @@ export default function Home() {
                 style={{ "--cat-accent": categoryColor(cluster.key).accent } as CSSProperties}
                 to={`/browse/${encodeURIComponent(cluster.key)}`}
               >
-                <h3>{cluster.key}</h3>
-                <p>
-                  {cluster.members.length} {t("browse.count")}
-                </p>
+                <h3>{tc(cluster.key)}</h3>
               </Link>
             ))}
           </div>

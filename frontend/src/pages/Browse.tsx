@@ -10,9 +10,14 @@ interface Cluster {
   members: string[];
 }
 
+function memberPreview(members: string[], lang: string, limit = 4): string {
+  const shown = members.slice(0, limit).join(lang === "zh" ? "、" : ", ");
+  return members.length > limit ? `${shown}…` : shown;
+}
+
 export default function Browse() {
   const { category } = useParams();
-  const { t } = useI18n();
+  const { t, tc, lang } = useI18n();
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -39,10 +44,11 @@ export default function Browse() {
     return (
       <div>
         <div className="cat-hero" style={{ "--cat-accent": accent } as CSSProperties}>
-          <h1>{category}</h1>
-          <p className="muted">
-            {cluster ? `${cluster.members.length} ${t("browse.count")}` : t("common.loading")}
-          </p>
+          <h1>
+            {tc(category)}
+            {cluster && (lang === "zh" ? `(${cluster.members.length})` : ` (${cluster.members.length})`)}
+          </h1>
+          {!cluster && <p className="muted">{t("common.loading")}</p>}
         </div>
         <div className="card-grid">
           {(cluster?.members ?? []).map((name) => (
@@ -71,10 +77,11 @@ export default function Browse() {
             style={{ "--cat-accent": categoryAccent(cluster.key) } as CSSProperties}
             to={`/browse/${encodeURIComponent(cluster.key)}`}
           >
-            <h3>{cluster.key}</h3>
-            <p>
-              {cluster.members.length} {t("browse.count")}
-            </p>
+            <h3>
+              {tc(cluster.key)}
+              {lang === "zh" ? `(${cluster.members.length})` : ` (${cluster.members.length})`}
+            </h3>
+            <p>{memberPreview(cluster.members, lang)}</p>
           </Link>
         ))}
       </div>

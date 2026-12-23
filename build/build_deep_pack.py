@@ -18,7 +18,7 @@ from knowgraph.domain.models import SourceCommandAnalysis
 DEFAULT_SOURCES_DIR = Path(__file__).resolve().parent / "sources"
 DEFAULT_OUT_ROOT = Path(__file__).resolve().parents[1] / "dist"
 SCHEMA_VERSION = 1
-DEFAULT_VERSION = "2026.12.1"
+DEFAULT_VERSION = "2026.12.2"
 
 
 def collect_units(command_dir: Path) -> List[Tuple[str, str]]:
@@ -48,6 +48,7 @@ def build_deep_pack(
     commands: Optional[Sequence[str]] = None,
 ) -> dict:
     sources_path = Path(sources_dir)
+    project_root = Path(__file__).resolve().parents[1]
     analyzer = CSourceAnalyzer()
     wanted = set(commands) if commands else None
 
@@ -61,7 +62,13 @@ def build_deep_pack(
         units = collect_units(command_dir)
         if not units:
             continue
-        analysis = analyzer.analyze_sources(units, command_name=name)
+        display_units: List[Tuple[str, str]] = []
+        for path, text in units:
+            try:
+                display_units.append((Path(path).resolve().relative_to(project_root).as_posix(), text))
+            except ValueError:
+                display_units.append((path, text))
+        analysis = analyzer.analyze_sources(display_units, command_name=name)
         for function in analysis.primary_functions + analysis.secondary_functions:
             function.body = ""
         entries.append(analysis)

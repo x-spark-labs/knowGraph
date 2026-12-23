@@ -122,6 +122,7 @@ def test_meta_commands_and_search(tmp_path: Path):
 
     hits = test_client.get("/api/search", params={"q": "patterns"}, headers=auth()).json()["hits"]
     assert [hit["name"] for hit in hits] == ["grep"]
+    assert hits[0]["summary_zh"] == "搜索模式"
 
     suggestions = test_client.get("/api/suggest", params={"prefix": "gr"}, headers=auth()).json()
     assert suggestions["suggestions"] == ["grep"]

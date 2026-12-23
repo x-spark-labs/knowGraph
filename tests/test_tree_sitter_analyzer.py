@@ -81,3 +81,41 @@ def test_function_bodies_with_braces_in_strings_and_comments(tmp_path: Path):
     assert [function.name for function in analysis.primary_functions] == ["main"]
     assert "helper" in analysis.call_chain["main"]
     assert analysis.secondary_functions[0].name == "helper"
+
+
+def test_multibinary_source_tree_selects_command_main():
+    cmp_c = """
+    static int compare_files(void) { return 0; }
+    int main(void) { return compare_files(); }
+    """
+    sdiff_c = """
+    static int check_stdout(void) { return 0; }
+    int main(void) { check_stdout(); return 0; }
+    """
+    analysis = CSourceAnalyzer().analyze_sources(
+        [
+            ("/tmp/src/cmp.c", cmp_c),
+            ("/tmp/src/sdiff.c", sdiff_c),
+        ],
+        command_name="cmp",
+    )
+
+    assert analysis.primary_functions[0].file_path.endswith("cmp.c")
+    assert analysis.call_chain["main"] == ["compare_files"]
+    assert all(not item.name.startswith("check_") for item in analysis.secondary_functions)
+
+
+def test_reachable_callees_are_closed_transitively():
+    source = """
+    static int leaf(void) { return 1; }
+    static int middle(void) { return leaf(); }
+    int main(void) { return middle(); }
+    """
+    analysis = CSourceAnalyzer().analyze_sources(
+        [("/tmp/sample.c", source)], command_name="sample"
+    )
+
+    names = {item.name for item in analysis.secondary_functions}
+    assert {"middle", "leaf"} <= names
+    assert analysis.call_chain["middle"] == ["leaf"]
+    assert analysis.primary_functions[0].purpose_zh.startswith("命令入口")

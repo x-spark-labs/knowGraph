@@ -141,7 +141,10 @@ def create_app(
         hits = search_index.search(q, limit)
         return {
             "query": q,
-            "hits": [{"name": hit.name, "summary": hit.summary, "score": hit.score} for hit in hits],
+            "hits": [
+                {"name": hit.name, "summary": hit.summary, "summary_zh": hit.summary_zh, "score": hit.score}
+                for hit in hits
+            ],
         }
 
     @router.get("/suggest")

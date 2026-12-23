@@ -29,6 +29,7 @@ from knowgraph.domain.models import CommandSnapshot
 DEFAULT_MANIFEST = Path(__file__).resolve().parent / "manifest.yaml"
 DEFAULT_CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
 DEFAULT_CHEATSHEETS_DIR = Path(__file__).resolve().parent / "cheatsheets"
+DEFAULT_ZH_DESCRIPTIONS = Path(__file__).resolve().parent / "zh_descriptions.yaml"
 DEFAULT_OUT_ROOT = Path(__file__).resolve().parents[1] / "dist"
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -94,12 +95,24 @@ def load_cheatsheets(cheatsheets_dir: str | Path) -> list[dict]:
     return sorted(sheets, key=lambda item: str(item["slug"]))
 
 
-def build_snapshots(manifest: dict, corpus_dir: str | Path) -> list[CommandSnapshot]:
+def load_zh_descriptions(path: str | Path = DEFAULT_ZH_DESCRIPTIONS) -> dict:
+    """Load the curated Chinese description fallback table (zh_descriptions.yaml)."""
+    source = Path(path)
+    if not source.exists():
+        return {}
+    data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+    return {str(name): str(text) for name, text in data.items()}
+
+
+def build_snapshots(
+    manifest: dict, corpus_dir: str | Path, zh_descriptions: dict | None = None
+) -> list[CommandSnapshot]:
     corpus_dir = Path(corpus_dir)
     index = manifest_index(manifest)
     repo = manifest["tldr"]["repo"]
     license_name = manifest["tldr"]["license"]
     family = manifest.get("family", "GNU")
+    zh_fallback = zh_descriptions or {}
     snapshots: list[CommandSnapshot] = []
 
     for command in sorted(index):
@@ -112,6 +125,7 @@ def build_snapshots(manifest: dict, corpus_dir: str | Path) -> list[CommandSnaps
         zh_path = corpus_dir / command / "zh.md"
         if zh_path.exists():
             description_zh = extract_tldr(zh_path.read_text(encoding="utf-8"))["description"]
+        description_zh = description_zh or zh_fallback.get(command, "")
 
         snapshots.append(
             CommandSnapshot(
@@ -243,8 +257,11 @@ def build_pack(
     corpus_dir: str | Path,
     out_dir: str | Path | None = None,
     cheatsheets_dir: str | Path | None = None,
+    zh_descriptions: dict | None = None,
 ) -> dict:
-    snapshots = build_snapshots(manifest, corpus_dir)
+    if zh_descriptions is None:
+        zh_descriptions = load_zh_descriptions()
+    snapshots = build_snapshots(manifest, corpus_dir, zh_descriptions)
     relations = infer_relations(snapshots)
     for snapshot in snapshots:
         snapshot.relations = relations.get(snapshot.name, {})
