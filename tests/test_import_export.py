@@ -86,6 +86,13 @@ def test_markdown_export_contains_mermaid_and_notes():
     assert result.filename == "sample-call-graph.md"
 
 
+def test_export_filename_can_be_customized():
+    result = export_source_analysis(analyze(), "markdown", "zh", filename="my report.v2.txt")
+    assert result.filename == "my report.v2.md"
+    nested = export_source_analysis(analyze(), "json", "en", filename="../../运行报告")
+    assert nested.filename == "运行报告.json"
+
+
 def test_text_export_has_tree_and_function_notes():
     result = export_source_analysis(analyze(), "txt", "en")
     text = result.content.decode("utf-8")
@@ -146,6 +153,24 @@ def test_http_import_analyze(tmp_path: Path):
     assert payload["call_chain"]["main"] == ["b"]
 
 
+def test_http_import_infers_command_name_from_main_file(tmp_path: Path):
+    client = build_client(tmp_path)
+    response = client.post(
+        "/api/import/analyze",
+        headers=auth(),
+        json={
+            "files": [
+                {"path": "src/helpers.c", "content": "static int helper(void) { return 1; }\n"},
+                {"path": "src/alpha.c", "content": C_SOURCE},
+            ]
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["command_name"] == "alpha"
+    assert payload["call_chain"]["main"] == ["b"]
+
+
 def test_http_import_rejects_unsupported_file(tmp_path: Path):
     client = build_client(tmp_path)
     response = client.post(
@@ -175,6 +200,19 @@ def test_http_export_by_command(tmp_path: Path):
     assert response.headers["content-type"].startswith("text/markdown")
     assert "sample-call-graph.md" in response.headers["content-disposition"]
     assert "```mermaid" in response.text
+
+
+def test_http_export_accepts_a_custom_unicode_filename(tmp_path: Path):
+    client = build_client(tmp_path)
+    response = client.post(
+        "/api/export",
+        headers=auth(),
+        json={"format": "txt", "lang": "zh", "filename": "运行报告", "command": "sample"},
+    )
+    assert response.status_code == 200
+    disposition = response.headers["content-disposition"]
+    assert "filename*=UTF-8''%E8%BF%90%E8%A1%8C%E6%8A%A5%E5%91%8A.txt" in disposition
+    assert response.headers["content-type"].startswith("text/plain")
 
 
 def test_http_export_inline_docx(tmp_path: Path):

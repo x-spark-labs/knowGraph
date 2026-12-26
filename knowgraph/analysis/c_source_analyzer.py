@@ -60,7 +60,7 @@ class CSourceAnalyzer:
     def analyze_sources(
         self,
         translation_units: Sequence[Tuple[str, str]],
-        command_name: str,
+        command_name: str = "",
         description: str = "",
     ) -> SourceCommandAnalysis:
         definitions: List[SourceFunction] = []
@@ -73,7 +73,11 @@ class CSourceAnalyzer:
         for function in definitions:
             by_name.setdefault(function.name, []).append(function)
 
-        primary_functions = self._select_primary_functions(by_name, command_name)
+        requested_name = command_name.strip()
+        primary_functions = self._select_primary_functions(by_name, requested_name)
+        resolved_name = requested_name or self._infer_command_name(
+            translation_units, primary_functions
+        )
         primary_names = {function.name for function in primary_functions}
 
         # Walk the reachable call graph so the diagram shows transitive
@@ -86,7 +90,7 @@ class CSourceAnalyzer:
             function = queue.pop(0)
             targets: List[str] = []
             for callee in function.callees:
-                target = self._resolve_callee(callee, function, by_name, command_name)
+                target = self._resolve_callee(callee, function, by_name, resolved_name)
                 if target is None:
                     continue
                 if target.name not in targets:
@@ -101,13 +105,56 @@ class CSourceAnalyzer:
             call_chain[function.name] = targets
 
         return SourceCommandAnalysis(
-            command_name=command_name,
+            command_name=resolved_name,
             file_path=", ".join(path for path, _text in translation_units),
-            description=description or self._infer_description(translation_units, command_name),
+            description=description or self._infer_description(translation_units, resolved_name),
             primary_functions=primary_functions,
             secondary_functions=secondary_functions,
             call_chain=call_chain,
         )
+
+    @staticmethod
+    def _infer_command_name(
+        translation_units: Sequence[Tuple[str, str]],
+        primary_functions: Sequence[SourceFunction],
+    ) -> str:
+        stems: List[str] = []
+        for path, _text in translation_units:
+            stem = Path(path).stem.strip()
+            if stem and stem not in stems:
+                stems.append(stem)
+        if not stems:
+            return "source"
+        if len(stems) == 1:
+            candidate = stems[0]
+        else:
+            candidate = ""
+            for function in primary_functions:
+                if function.name != "main":
+                    continue
+                stem = Path(function.file_path).stem.strip()
+                if stem:
+                    candidate = stem
+                    break
+            if not candidate:
+                prefix = stems[0]
+                for stem in stems[1:]:
+                    while prefix and not stem.startswith(prefix):
+                        prefix = prefix[:-1]
+                prefix = prefix.rstrip("_-.")
+                if len(prefix) >= 2:
+                    candidate = prefix
+                else:
+                    candidate = next(
+                        (
+                            stem
+                            for stem in stems
+                            if stem.lower() not in {"main", "index", "program"}
+                        ),
+                        stems[0],
+                    )
+        sanitized = re.sub(r"[^A-Za-z0-9_.-]+", "_", candidate).strip("._-")
+        return sanitized or "source"
 
     def _select_primary_functions(
         self, by_name: Dict[str, List[SourceFunction]], command_name: str

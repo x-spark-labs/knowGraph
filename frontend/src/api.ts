@@ -63,6 +63,7 @@ export type ExportFormat = "markdown" | "txt" | "docx" | "json";
 export interface SourceExportPayload {
   format: ExportFormat;
   lang: "zh" | "en";
+  filename?: string;
   analysis?: SourceAnalysis;
   command?: string;
 }
@@ -180,11 +181,11 @@ export const api = {
   refresh: (name: string) =>
     request<Snapshot>(`/api/refresh/${encodeURIComponent(name)}`, { method: "POST" }),
   sourceCommands: () => request<{ commands: string[] }>("/api/source/commands"),
-  analyzeSources: (files: SourceInputFile[], commandName = "") =>
+  analyzeSources: (files: SourceInputFile[]) =>
     request<SourceAnalysis>("/api/import/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ files, command_name: commandName }),
+      body: JSON.stringify({ files }),
     }),
   exportAnalysis: (payload: SourceExportPayload) => download("/api/export", payload),
 };
@@ -207,6 +208,17 @@ async function download(
     throw new Error(`${response.status}: ${message}`);
   }
   const disposition = response.headers.get("Content-Disposition") ?? "";
-  const match = /filename="?([^";]+)"?/.exec(disposition);
-  return { blob: await response.blob(), filename: match?.[1] ?? "export" };
+  const encoded = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition);
+  let filename = "export";
+  if (encoded) {
+    try {
+      filename = decodeURIComponent(encoded[1]);
+    } catch {
+      filename = encoded[1];
+    }
+  } else {
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    filename = match?.[1] ?? "export";
+  }
+  return { blob: await response.blob(), filename };
 }

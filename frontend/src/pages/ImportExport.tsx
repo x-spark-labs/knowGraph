@@ -12,9 +12,17 @@ import { useI18n } from "../i18n";
 const ACCEPTED =
   ".c,.h,.cpp,.cc,.cxx,.hpp,.hh,.hxx,.ipp,.tpp,.inl,.c++,.h++";
 const ACCEPTED_SUFFIXES = ACCEPTED.split(",");
+const MAX_TOTAL_BYTES = 5 * 1024 * 1024;
+const EXPORT_EXTENSIONS: Record<ExportFormat, string> = {
+  markdown: ".md",
+  txt: ".txt",
+  docx: ".docx",
+  json: ".json",
+};
 
-function fileStem(name: string): string {
-  return name.replace(/\.[^.]+$/, "");
+function defaultExportBase(commandName: string, format: ExportFormat): string {
+  const suffix = format === "json" ? "-source-analysis" : "-call-graph";
+  return `${commandName || "source"}${suffix}`;
 }
 
 function isSourceFile(file: File): boolean {
@@ -24,7 +32,8 @@ function isSourceFile(file: File): boolean {
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function sortByName<T extends SourceFunction>(items: T[]): T[] {
@@ -41,12 +50,13 @@ export default function ImportExport() {
   const { t, lang } = useI18n();
   const [analysis, setAnalysis] = useState<SourceAnalysis | null>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [commandName, setCommandName] = useState("");
-  const [commandNameEdited, setCommandNameEdited] = useState(false);
+  const [notice, setNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const [installed, setInstalled] = useState<string[]>([]);
   const [selectedCommand, setSelectedCommand] = useState("");
   const [format, setFormat] = useState<ExportFormat>("markdown");
+  const [exportBase, setExportBase] = useState("");
+  const [exportBaseEdited, setExportBaseEdited] = useState(false);
   const [exportLang, setExportLang] = useState<"zh" | "en">(lang);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -64,7 +74,22 @@ export default function ImportExport() {
     setExportLang(lang);
   }, [lang]);
 
+  useEffect(() => {
+    if (!analysis) return;
+    setExportBase(defaultExportBase(analysis.command_name, format));
+    setExportBaseEdited(false);
+    // A new analysis resets the suggested name, while format switches only
+    // update the extension and keep a user-edited base name.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis]);
+
+  useEffect(() => {
+    if (!analysis || exportBaseEdited) return;
+    setExportBase(defaultExportBase(analysis.command_name, format));
+  }, [analysis, format, exportBaseEdited]);
+
   const callGraph = useMemo(() => (analysis ? buildCallGraph(analysis) : null), [analysis]);
+  const totalSize = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
 
   const selectedNode = useMemo(
     () => (callGraph && selectedName ? callGraph.nodes.find((node) => node.name === selectedName) ?? null : null),
@@ -105,53 +130,59 @@ export default function ImportExport() {
     return keys.size;
   }, [analysis, previewNodes]);
 
-  const applyFiles = (picked: File[], append: boolean) => {
+  const applyFiles = (picked: File[]) => {
+    if (picked.length === 0) return;
     const supported = picked.filter(isSourceFile);
-    if (picked.length > 0 && supported.length === 0) {
+    if (supported.length === 0) {
       setError(t("io.unsupportedFiles"));
+      setNotice("");
       return;
     }
-    const next = append
-      ? [
-          ...files,
-          ...supported.filter(
-            (file) => !files.some((existing) => existing.name === file.name && existing.size === file.size),
-          ),
-        ]
-      : supported;
+    const existingNames = new Set(files.map((file) => file.name));
+    const fresh: File[] = [];
+    let duplicates = 0;
+    for (const file of supported) {
+      if (existingNames.has(file.name)) {
+        duplicates += 1;
+        continue;
+      }
+      existingNames.add(file.name);
+      fresh.push(file);
+    }
+    const next = [...files, ...fresh];
+    if (next.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) {
+      setError(t("io.tooLarge"));
+      setNotice("");
+      return;
+    }
+    const notes: string[] = [];
+    const unsupported = picked.length - supported.length;
+    if (unsupported > 0) notes.push(`${t("io.unsupportedSkipped")} (${unsupported})`);
+    if (duplicates > 0) notes.push(`${t("io.duplicateSkipped")} (${duplicates})`);
     setFiles(next);
     setError("");
-    if (!commandNameEdited && next.length > 0) {
-      setCommandName(fileStem(next[0].name));
-    }
+    setNotice(notes.join(" · "));
   };
 
   const onPickFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    applyFiles(Array.from(event.target.files ?? []), false);
+    applyFiles(Array.from(event.target.files ?? []));
     event.target.value = "";
   };
 
   const onDropFiles = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault();
     setDragging(false);
-    applyFiles(Array.from(event.dataTransfer.files ?? []), true);
+    applyFiles(Array.from(event.dataTransfer.files ?? []));
   };
 
   const removeFile = (index: number) => {
-    const next = files.filter((_, position) => position !== index);
-    setFiles(next);
-    if (next.length === 0) {
-      setCommandName("");
-      setCommandNameEdited(false);
-    } else if (!commandNameEdited) {
-      setCommandName(fileStem(next[0].name));
-    }
+    setFiles(files.filter((_, position) => position !== index));
+    setNotice("");
   };
 
   const clearFiles = () => {
     setFiles([]);
-    setCommandName("");
-    setCommandNameEdited(false);
+    setNotice("");
   };
 
   async function runAnalysis() {
@@ -162,7 +193,7 @@ export default function ImportExport() {
       const payload = await Promise.all(
         files.map(async (file) => ({ path: file.name, content: await file.text() })),
       );
-      const result = await api.analyzeSources(payload, commandName.trim());
+      const result = await api.analyzeSources(payload);
       setAnalysis(result);
       setSelectedName(null);
     } catch (err) {
@@ -182,7 +213,6 @@ export default function ImportExport() {
         throw new Error(t("io.needAnalysis"));
       }
       setAnalysis(snapshot.source_analysis);
-      setCommandName(snapshot.name);
       setSelectedName(null);
     } catch (err) {
       setError(String(err));
@@ -200,6 +230,7 @@ export default function ImportExport() {
         format,
         lang: exportLang,
         analysis,
+        filename: exportBase.trim() ? `${exportBase.trim()}${EXPORT_EXTENSIONS[format]}` : "",
       });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -244,14 +275,21 @@ export default function ImportExport() {
               accept={ACCEPTED}
               onChange={onPickFiles}
             />
-            <span className="io-drop-title">{t("io.chooseFiles")}</span>
+            <span className="io-drop-title">
+              {files.length > 0 ? t("io.addFiles") : t("io.chooseFiles")}
+            </span>
             <span className="muted io-drop-hint">{t("io.dropHint")}</span>
           </label>
+          {notice && (
+            <p className="muted io-file-note" role="status">
+              {notice}
+            </p>
+          )}
           {files.length > 0 && (
             <div className="io-files">
               <div className="io-files-head">
                 <span className="muted">
-                  {t("io.filesChosen")} ({files.length})
+                  {t("io.filesChosen")} ({files.length}) · {formatSize(totalSize)}
                 </span>
                 <button type="button" onClick={clearFiles}>
                   {t("io.clearFiles")}
@@ -278,19 +316,7 @@ export default function ImportExport() {
               </ul>
             </div>
           )}
-          <div className="settings-row">
-            <label htmlFor="io-command">{t("io.commandName")}</label>
-            <input
-              id="io-command"
-              type="text"
-              value={commandName}
-              placeholder={t("io.commandNameHint")}
-              onChange={(event) => {
-                setCommandName(event.target.value);
-                setCommandNameEdited(true);
-              }}
-            />
-          </div>
+          <p className="muted io-auto-hint">{t("io.autoNameHint")}</p>
           <div className="io-actions">
             <button
               className="primary btn-fixed"
@@ -355,6 +381,28 @@ export default function ImportExport() {
               <option value="zh">中文</option>
               <option value="en">English</option>
             </select>
+          </div>
+          <div className="settings-row">
+            <label htmlFor="io-filename">{t("io.filename")}</label>
+            <div className="io-filename-field">
+              <input
+                id="io-filename"
+                type="text"
+                value={exportBase}
+                placeholder={
+                  analysis
+                    ? defaultExportBase(analysis.command_name, format)
+                    : t("io.filenamePlaceholder")
+                }
+                onChange={(event) => {
+                  setExportBase(event.target.value);
+                  setExportBaseEdited(true);
+                }}
+              />
+              <span className="io-filename-ext" aria-hidden="true">
+                {EXPORT_EXTENSIONS[format]}
+              </span>
+            </div>
           </div>
           {!analysis && <p className="muted">{t("io.needAnalysis")}</p>}
           <div className="io-actions io-export-actions">

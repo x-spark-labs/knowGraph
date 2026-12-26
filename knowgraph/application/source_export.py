@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,32 @@ class ExportResult:
     content: bytes
     media_type: str
     filename: str
+
+
+_EXPORT_EXTENSIONS = {
+    "markdown": ".md",
+    "txt": ".txt",
+    "docx": ".docx",
+    "json": ".json",
+}
+_KNOWN_EXPORT_EXTENSIONS = (".md", ".markdown", ".txt", ".docx", ".json")
+_INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]+')
+
+
+def _export_stem(value: str) -> str:
+    return _INVALID_FILENAME_CHARS.sub("_", value.strip()).strip(" ._-")[:120]
+
+
+def normalize_export_filename(filename: str, fmt: str) -> str:
+    extension = _EXPORT_EXTENSIONS[fmt]
+    name = _export_stem(filename)
+    for known in sorted(_KNOWN_EXPORT_EXTENSIONS, key=len, reverse=True):
+        if name.lower().endswith(known):
+            name = name[: -len(known)].rstrip(" ._-")
+            break
+    if not name:
+        return ""
+    return f"{name}{extension}"
 
 
 def _zh(lang: str) -> bool:
@@ -718,31 +745,33 @@ def export_source_analysis(
     analysis: SourceCommandAnalysis,
     fmt: str,
     lang: str = "zh",
+    filename: str = "",
 ) -> ExportResult:
     graph = build_call_graph(analysis)
-    name = analysis.command_name or "source"
+    name = _export_stem(analysis.command_name) or "source"
+    custom_filename = normalize_export_filename(filename, fmt) if filename.strip() else ""
     if fmt == "markdown":
         return ExportResult(
             content=render_markdown(analysis, graph, lang).encode("utf-8"),
             media_type="text/markdown; charset=utf-8",
-            filename=f"{name}-call-graph.md",
+            filename=custom_filename or f"{name}-call-graph.md",
         )
     if fmt == "txt":
         return ExportResult(
             content=render_text(analysis, graph, lang).encode("utf-8"),
             media_type="text/plain; charset=utf-8",
-            filename=f"{name}-call-graph.txt",
+            filename=custom_filename or f"{name}-call-graph.txt",
         )
     if fmt == "docx":
         return ExportResult(
             content=_render_docx(analysis, graph, lang),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            filename=f"{name}-call-graph.docx",
+            filename=custom_filename or f"{name}-call-graph.docx",
         )
     if fmt == "json":
         return ExportResult(
             content=json.dumps(analysis.model_dump(mode="json"), ensure_ascii=False, indent=2).encode("utf-8"),
             media_type="application/json; charset=utf-8",
-            filename=f"{name}-source-analysis.json",
+            filename=custom_filename or f"{name}-source-analysis.json",
         )
     raise ValueError(f"unsupported export format: {fmt}")

@@ -6,6 +6,7 @@
   --ink: #111827;
   --muted: #667085;
   --line: #e6ece9;
+  --line-strong: #d5dfda;
   --accent: #269e79;
   --accent-soft: #e8f6f0;
   --accent-ink: #ffffff;
@@ -36,7 +37,8 @@
   --surface-soft: #1b2420;
   --ink: #e8efeb;
   --muted: #93a29b;
-  --line: #26322c;
+  --line: #2f3d35;
+  --line-strong: #42554b;
   --accent: #4cc29a;
   --accent-soft: rgba(76, 194, 154, 0.14);
   --accent-ink: #062018;
@@ -3260,4 +3262,213 @@ select:focus,
   font-size: 12.5px;
   color: var(--muted);
   line-height: 1.45;
+}
+
+/* Dark theme contrast fixes */
+[data-theme="dark"] button,
+[data-theme="dark"] select,
+[data-theme="dark"] input[type="text"],
+[data-theme="dark"] input[type="search"] {
+  border-color: var(--line-strong);
+}
+
+[data-theme="dark"] button:hover {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+[data-theme="dark"] button.primary {
+  color: #062018;
+}
+
+[data-theme="dark"] button.primary:hover {
+  color: #062018;
+}
+
+[data-theme="dark"] .btn-blue {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #07141c;
+}
+
+[data-theme="dark"] .btn-blue:hover {
+  background: var(--blue-dark);
+  border-color: var(--blue-dark);
+  color: #07141c;
+}
+
+[data-theme="dark"] .copy-btn {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .copy-btn:hover {
+  border-color: #86efac;
+  background: rgba(52, 211, 153, 0.16);
+  color: #a7f3d0;
+}
+
+[data-theme="dark"] .copy-btn.copied {
+  border-color: #86efac;
+  background: rgba(34, 197, 94, 0.2);
+  color: #bbf7d0;
+}
+
+[data-theme="dark"] .chip:not(.rel) {
+  border-color: var(--line-strong);
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+[data-theme="dark"] a.chip:not(.rel):hover {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+[data-theme="dark"] .scene-code {
+  background: var(--surface-soft);
+  border-color: var(--line);
+}
+
+[data-theme="dark"] .scene-code code {
+  color: var(--ink);
+}
+
+[data-theme="dark"] .hero.hero-banner h1 span {
+  color: var(--brand);
+}
+
+[data-theme="dark"] .cat-icon {
+  background: color-mix(in srgb, var(--cat-accent, var(--brand)) 20%, var(--surface));
+  color: color-mix(in srgb, var(--cat-accent, var(--brand)) 62%, white);
+}
+
+[data-theme="dark"] .badge.cat {
+  background: color-mix(in srgb, var(--cat-accent, var(--brand)) 20%, var(--surface));
+  border-color: color-mix(in srgb, var(--cat-accent, var(--brand)) 48%, var(--surface));
+  color: color-mix(in srgb, var(--cat-accent, var(--brand)) 62%, white);
+}
+
+[data-theme="dark"] .search-modes {
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
+}
+
+[data-theme="dark"] .search-modes button {
+  color: var(--muted);
+}
+
+[data-theme="dark"] .search-modes button:hover {
+  color: var(--ink);
+}
+
+[data-theme="dark"] .search-modes button.active {
+  background: #223029;
+  color: var(--brand);
+}
+
+[data-theme="dark"] .tabs.segmented button.active {
+  background: #223029;
+  color: var(--brand);
+}
+
+[data-theme="dark"] .more-trigger {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .nav-menu {
+  border-color: var(--line-strong);
+}
+
+[data-theme="dark"] .io-drop {
+  border-color: var(--line-strong);
+}
+
+/* Import source: full-area native input, dedupe notice and auto command hint */
+.io-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.io-file-note {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.io-auto-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Export filename: base name with the format suffix kept in sync */
+.io-filename-field {
+  display: flex;
+  align-items: stretch;
+}
+
+.io-filename-field input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.io-filename-ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.io-filename-field:focus-within .io-filename-ext {
+  border-color: var(--blue-border);
+}
+
+/* Export filename: base name with the format suffix kept in sync */
+.io-filename-field {
+  display: flex;
+  align-items: stretch;
+}
+
+.io-filename-field input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.io-filename-ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.io-filename-field:focus-within .io-filename-ext {
+  border-color: var(--blue-border);
 }

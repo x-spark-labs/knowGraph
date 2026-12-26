@@ -94,7 +94,7 @@ test("detail refresh updates local data", async ({ page }) => {
   await expect(page.locator(".error-banner")).toHaveCount(0);
 });
 
-test("import sources, preview the call graph and export markdown", async ({ page }) => {
+test("import sources, preview the call graph and export a renamed markdown", async ({ page }) => {
   await page.goto("/import-export");
   await page.setInputFiles(".io-drop input[type=file]", {
     name: "sample.c",
@@ -109,11 +109,14 @@ test("import sources, preview the call graph and export markdown", async ({ page
   await expect(page.locator(".io-stats")).toContainText("函数: 3");
   await expect(page.locator(".mindmap-node").first()).toBeVisible();
   await expect(page.locator(".function-note").first()).toContainText("helper()");
+  await expect(page.locator("#io-filename")).toHaveValue("sample-call-graph");
+  await expect(page.locator(".io-filename-ext")).toHaveText(".md");
 
+  await page.locator("#io-filename").fill("运行报告");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出文件" }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe("sample-call-graph.md");
+  expect(download.suggestedFilename()).toBe("运行报告.md");
 });
 
 test("load an installed command into the import/export preview", async ({ page }) => {
@@ -226,7 +229,7 @@ test("home search modes filter by command and by function", async ({ page }) => 
   await expect(page.locator(".result-item strong").first()).toBeVisible();
 });
 
-test("import accepts multiple files and keeps an edited command name", async ({ page }) => {
+test("import file list accumulates, skips duplicates and infers the command name", async ({ page }) => {
   await page.goto("/import-export");
   const fileA = {
     name: "alpha.c",
@@ -238,15 +241,23 @@ test("import accepts multiple files and keeps an edited command name", async ({ 
     mimeType: "text/x-c",
     buffer: Buffer.from("static int b(void);\n"),
   };
-  await page.setInputFiles(".io-drop input[type=file]", [fileA, fileB]);
+  const input = ".io-drop input[type=file]";
+  await page.setInputFiles(input, [fileA]);
+  await expect(page.locator(".io-files li")).toHaveCount(1);
+  await page.setInputFiles(input, [fileB]);
   await expect(page.locator(".io-files li")).toHaveCount(2);
-  await expect(page.locator("#io-command")).toHaveValue("alpha");
+  await page.setInputFiles(input, [fileA]);
+  await expect(page.locator(".io-files li")).toHaveCount(2);
+  await expect(page.locator(".io-file-note")).toContainText("跳过");
+  await expect(page.locator("#io-command")).toHaveCount(0);
+  await expect(page.locator(".io-auto-hint")).toContainText("自动识别");
   await page.locator(".io-file-remove").first().click();
   await expect(page.locator(".io-files li")).toHaveCount(1);
-  await expect(page.locator("#io-command")).toHaveValue("beta");
-  await page.fill("#io-command", "custom_name");
-  await page.setInputFiles(".io-drop input[type=file]", [fileA, fileB]);
-  await expect(page.locator("#io-command")).toHaveValue("custom_name");
+  await expect(page.locator(".io-files")).not.toContainText("alpha.c");
+  await page.setInputFiles(input, [fileA]);
+  await expect(page.locator(".io-files li")).toHaveCount(2);
+  await page.getByRole("button", { name: "分析源码" }).click();
+  await expect(page.locator(".preview-name")).toHaveText("alpha");
 });
 
 test("graph explorer shows node/line legend and the similarity guide", async ({ page }) => {

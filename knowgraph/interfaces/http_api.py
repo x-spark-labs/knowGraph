@@ -11,7 +11,7 @@ import secrets
 from dataclasses import asdict
 from pathlib import Path
 from typing import List, Literal, Optional
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -47,6 +47,7 @@ class SourceImportRequest(BaseModel):
 class SourceExportRequest(BaseModel):
     format: Literal["markdown", "txt", "docx", "json"] = "markdown"
     lang: Literal["zh", "en"] = "zh"
+    filename: str = ""
     command: Optional[str] = None
     analysis: Optional[SourceCommandAnalysis] = None
 
@@ -166,8 +167,8 @@ def create_app(
             if total > MAX_IMPORT_BYTES:
                 raise _error(413, "import_too_large", f"source files exceed {MAX_IMPORT_BYTES} bytes")
             units.append((name, item.content))
-        command_name = request.command_name.strip() or Path(units[0][0]).stem or "source"
-        command_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", command_name)
+        requested_name = request.command_name.strip()
+        command_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", requested_name) if requested_name else ""
         try:
             analysis = CSourceAnalyzer().analyze_sources(units, command_name=command_name)
         except RuntimeError as exc:
@@ -186,11 +187,26 @@ def create_app(
                 raise _error(404, "source_analysis_missing", request.command)
         if analysis is None:
             raise _error(400, "missing_analysis", "provide analysis or command")
-        result = export_source_analysis(analysis, request.format, request.lang)
+        result = export_source_analysis(
+            analysis, request.format, request.lang, filename=request.filename
+        )
+        suffix = Path(result.filename).suffix
+        ascii_stem = (
+            Path(result.filename)
+            .stem.encode("ascii", "ignore")
+            .decode("ascii")
+            .strip(" ._-")
+            or "export"
+        )
+        fallback = f"{ascii_stem}{suffix}"
+        disposition = (
+            f"attachment; filename=\"{fallback}\"; "
+            f"filename*=UTF-8''{quote(result.filename, safe='')}"
+        )
         return Response(
             content=result.content,
             media_type=result.media_type,
-            headers={"Content-Disposition": f'attachment; filename="{result.filename}"'},
+            headers={"Content-Disposition": disposition},
         )
 
     @router.get("/cheatsheets")
