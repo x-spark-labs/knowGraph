@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import type { Snapshot } from "../api";
-import { buildCallGraph, callGraphPath } from "../callGraphData";
+import type { ExampleDetail, Snapshot } from "../api";
+import { buildCallGraph, callGraphNeighbors, callGraphPath } from "../callGraphData";
 import CallGraph from "../components/CallGraph";
 import CopyButton from "../components/CopyButton";
 import FunctionNotes from "../components/FunctionNotes";
 import HighlightedCommand from "../components/HighlightedCommand";
 import SelectedFunctionBar from "../components/SelectedFunctionBar";
+import UsageSynopsis from "../components/UsageSynopsis";
 import { RELATION_COLORS, categoryColor } from "../colors";
 import { useI18n } from "../i18n";
 
@@ -115,6 +116,7 @@ export default function Detail() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (document.querySelector(".mindmap.is-expanded")) return;
         navigate("/");
       }
     };
@@ -147,6 +149,10 @@ export default function Detail() {
     () => (callGraph && selectedName ? callGraphPath(callGraph, selectedName) : []),
     [callGraph, selectedName],
   );
+  const selectedNeighbors = useMemo(
+    () => (callGraph && selectedName ? callGraphNeighbors(callGraph, selectedName) : []),
+    [callGraph, selectedName],
+  );
 
   if (error) {
     return <div className="error-banner">{error}</div>;
@@ -158,8 +164,18 @@ export default function Detail() {
   const rawDescription =
     lang === "zh" && snapshot.description_zh ? snapshot.description_zh : snapshot.description;
   const { clean: description, url: moreInfoUrl } = splitMoreInfo(rawDescription);
-  const quickExamples = snapshot.examples.slice(0, 3);
-  const examples = tab === "quick" ? quickExamples : snapshot.examples;
+  const exampleDetails: ExampleDetail[] =
+    snapshot.example_details && snapshot.example_details.length > 0
+      ? snapshot.example_details
+      : snapshot.examples.map((example) => ({
+          template: "",
+          template_zh: "",
+          description: "",
+          description_zh: "",
+          command: example,
+        }));
+  const quickExamples = exampleDetails.slice(0, 3);
+  const examples = tab === "quick" ? quickExamples : exampleDetails;
 
   return (
     <div>
@@ -202,26 +218,49 @@ export default function Detail() {
 
       <div className="detail-grid">
         <div className="detail-main">
-          <section className="panel">
-            <div className="panel-label">{t("detail.synopsis")}</div>
-            <div className="usage-block">
-              <HighlightedCommand command={snapshot.usage || snapshot.name} />
-            </div>
+          <section className="panel usage-card">
+            <div className="usage-label">{t("detail.synopsis")}</div>
+            <UsageSynopsis text={snapshot.usage || snapshot.name} />
           </section>
 
           <section className="panel">
             <div className="panel-head">
               <h2>{t("detail.examples")}</h2>
-              <span className="muted section-meta">{t("home.sceneHint")}</span>
+              <span className="muted section-meta">{t("detail.examplesHint")}</span>
             </div>
-            {snapshot.examples.length === 0 && <p className="muted">{t("common.empty")}</p>}
-            {examples.map((example) => (
-              <div className="example-row" key={example}>
-                <HighlightedCommand command={example} />
-                <CopyButton value={example} />
-              </div>
-            ))}
-            {tab === "quick" && snapshot.examples.length > quickExamples.length && (
+            {exampleDetails.length === 0 && <p className="muted">{t("common.empty")}</p>}
+            {examples.map((example) => {
+              const template =
+                lang === "zh" && example.template_zh ? example.template_zh : example.template;
+              const purpose =
+                lang === "zh" && example.description_zh
+                  ? example.description_zh
+                  : example.description;
+              return (
+                <div className="example-card" key={example.command}>
+                  {template && (
+                    <div className="example-template">
+                      <span className="example-label">{t("detail.exampleTemplate")}</span>
+                      <code>{template}</code>
+                    </div>
+                  )}
+                  {purpose && (
+                    <div className="example-purpose">
+                      <span className="example-label">{t("detail.examplePurpose")}</span>
+                      <span>
+                        <InlineCode text={purpose} />
+                      </span>
+                    </div>
+                  )}
+                  <div className="example-row">
+                    <span className="example-label">{t("detail.exampleReference")}</span>
+                    <HighlightedCommand command={example.command} />
+                    <CopyButton value={example.command} />
+                  </div>
+                </div>
+              );
+            })}
+            {tab === "quick" && exampleDetails.length > quickExamples.length && (
               <p>
                 <button type="button" className="btn" onClick={() => setTab("full")}>
                   {t("detail.full")}
@@ -286,7 +325,7 @@ export default function Detail() {
                     <FunctionNotes
                       nodes={callGraph.nodes}
                       selectedName={selectedName}
-                      pathNames={selectedPath}
+                      pathNames={selectedNeighbors}
                       onSelect={setSelectedName}
                       filterable
                     />

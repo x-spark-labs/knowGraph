@@ -182,3 +182,97 @@ test("more menu holds low-frequency pages and supports keyboard", async ({ page 
   await page.locator("h1").click();
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
+
+test("settings masks the token until revealed", async ({ page }) => {
+  await page.goto("/settings");
+  const input = page.locator("#settings-token");
+  await expect(input).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "显示令牌" }).click();
+  await expect(input).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "隐藏令牌" }).click();
+  await expect(input).toHaveAttribute("type", "password");
+});
+
+test("call graph expanded view closes on Escape without leaving the page", async ({ page }) => {
+  await page.goto("/c/grep");
+  await page.getByRole("tab", { name: "完整参考" }).click();
+  const hasGraph = await page
+    .locator(".mindmap")
+    .waitFor({ timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!hasGraph, "deep pack not installed");
+  await page.getByRole("button", { name: "放大视图" }).click();
+  await expect(page.locator(".mindmap.is-expanded")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".mindmap.is-expanded")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/c\/grep/);
+});
+
+test("home search modes filter by command and by function", async ({ page }) => {
+  await page.goto("/");
+  const modes = page.locator(".search-modes button");
+  await expect(modes).toHaveText(["搜索", "按功能", "按命令"]);
+  await page.getByRole("tab", { name: "按命令" }).click();
+  const input = page.locator(".hero-search input");
+  await expect(input).toHaveAttribute("placeholder", /输入命令名/);
+  await input.fill("rep");
+  await input.press("Enter");
+  await expect(page.locator(".result-item strong").first()).toHaveText("grep");
+  await page.getByRole("tab", { name: "按功能" }).click();
+  await expect(input).toHaveAttribute("placeholder", /描述你想完成的任务/);
+  await input.fill("查找文件");
+  await input.press("Enter");
+  await expect(page.locator(".result-item strong").first()).toBeVisible();
+});
+
+test("import accepts multiple files and keeps an edited command name", async ({ page }) => {
+  await page.goto("/import-export");
+  const fileA = {
+    name: "alpha.c",
+    mimeType: "text/x-c",
+    buffer: Buffer.from("static int a(void) { return 1; }\nint main(void) { return a(); }\n"),
+  };
+  const fileB = {
+    name: "beta.h",
+    mimeType: "text/x-c",
+    buffer: Buffer.from("static int b(void);\n"),
+  };
+  await page.setInputFiles(".io-drop input[type=file]", [fileA, fileB]);
+  await expect(page.locator(".io-files li")).toHaveCount(2);
+  await expect(page.locator("#io-command")).toHaveValue("alpha");
+  await page.locator(".io-file-remove").first().click();
+  await expect(page.locator(".io-files li")).toHaveCount(1);
+  await expect(page.locator("#io-command")).toHaveValue("beta");
+  await page.fill("#io-command", "custom_name");
+  await page.setInputFiles(".io-drop input[type=file]", [fileA, fileB]);
+  await expect(page.locator("#io-command")).toHaveValue("custom_name");
+});
+
+test("graph explorer shows node/line legend and the similarity guide", async ({ page }) => {
+  await page.goto("/graph");
+  await page.waitForSelector(".graph-canvas canvas");
+  await expect(page.locator(".legend-line")).toHaveCount(6);
+  await expect(page.locator(".graph-help")).toContainText("Jaccard");
+  await expect(page.locator(".graph-help")).toContainText("圆形 = 命令");
+});
+
+test("detail examples show prototype, purpose and a real reference command", async ({ page }) => {
+  await page.goto("/c/grep");
+  const card = page.locator(".example-card").first();
+  await expect(card.locator(".example-label")).toHaveText(["原型", "作用", "参照"]);
+  await expect(card).toContainText("在文件中查找模式");
+  await expect(card.locator(".hl-command")).toContainText('grep "error" file1.txt file2.txt');
+  await expect(card.locator(".hl-command")).not.toContainText("{{");
+});
+
+test("example purpose follows the language toggle", async ({ page }) => {
+  await page.goto("/c/cmp");
+  const card = page.locator(".example-card").first();
+  await expect(card.locator(".example-purpose")).toContainText("输出两个文件首个差异的字符和行号");
+  await page.getByRole("button", { name: "EN" }).click();
+  await expect(card.locator(".example-purpose")).toContainText(
+    "Output char and line number of the first difference between two files",
+  );
+  await expect(card.locator(".example-label").first()).toHaveText("Template");
+});

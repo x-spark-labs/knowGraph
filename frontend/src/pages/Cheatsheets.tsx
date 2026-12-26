@@ -35,7 +35,6 @@ export default function Cheatsheets() {
 
   return (
     <div>
-      <span className="section-tag">{t("nav.cheatsheets")}</span>
       <div className="page-head">
         <h1>{t("cheatsheets.title")}</h1>
         <span className="muted section-meta">{t("home.sceneHint")}</span>
@@ -64,12 +63,12 @@ export default function Cheatsheets() {
             </div>
             <div className="sheet-items">
               {sheet.items.map((item) => (
-                <div className="sheet-item" key={item.command}>
+                <div className="scene-item" key={item.command}>
                   <div className="scene-code">
                     <HighlightedCommand command={item.command} />
                     <CopyButton value={item.command} />
                   </div>
-                  <div className="muted sheet-note">{item.note[lang]}</div>
+                  <p className="scene-cmd-desc">{item.note[lang]}</p>
                 </div>
               ))}
             </div>

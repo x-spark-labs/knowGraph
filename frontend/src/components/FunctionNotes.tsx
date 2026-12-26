@@ -24,6 +24,7 @@ export default function FunctionNotes({
 }: Props) {
   const { t, lang } = useI18n();
   const [filter, setFilter] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   const visible = useMemo(() => {
     const query = filter.trim().toLowerCase();
@@ -47,9 +48,18 @@ export default function FunctionNotes({
             onChange={(event) => setFilter(event.target.value)}
           />
           <span className="muted">{`${visible.length} / ${nodes.length}`}</span>
+          {nodes.length > 6 && (
+            <button
+              type="button"
+              className="btn fn-toggle"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? t("detail.fnCollapse") : t("detail.fnShowAll")}
+            </button>
+          )}
         </div>
       )}
-      <div className="function-notes">
+      <div className={`function-notes${expanded ? " is-expanded" : ""}`}>
         {visible.map((sourceFunction) => {
           const purpose =
             lang === "zh" && sourceFunction.purpose_zh

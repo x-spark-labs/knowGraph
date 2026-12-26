@@ -54,10 +54,6 @@ export default function Browse() {
     const color = categoryColor(category);
     return (
       <div>
-        <span className="section-tag">
-          {tc(category)}
-          {active ? ` · ${active.members.length}` : ""}
-        </span>
         <div className="page-head">
           <h1 className="cat-page-title">
             <span
@@ -106,7 +102,6 @@ export default function Browse() {
 
   return (
     <div>
-      <span className="section-tag">{t("browse.title")}</span>
       <div className="page-head">
         <h1>{t("browse.title")}</h1>
         <span className="muted section-meta">

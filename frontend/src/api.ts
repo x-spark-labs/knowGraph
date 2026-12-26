@@ -1,3 +1,5 @@
+export type SearchScope = "all" | "function" | "command";
+
 export interface SearchHit {
   name: string;
   summary: string;
@@ -65,6 +67,14 @@ export interface SourceExportPayload {
   command?: string;
 }
 
+export interface ExampleDetail {
+  template: string;
+  template_zh: string;
+  description: string;
+  description_zh: string;
+  command: string;
+}
+
 export interface Snapshot {
   name: string;
   aliases: string[];
@@ -74,6 +84,7 @@ export interface Snapshot {
   usage: string;
   parameters: Parameter[];
   examples: string[];
+  example_details?: ExampleDetail[];
   category: string;
   family: string;
   source_url: string;
@@ -136,8 +147,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   meta: () => request<Meta>("/api/meta"),
-  search: (query: string, limit = 10) =>
-    request<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  search: (query: string, limit = 10, scope: SearchScope = "all") =>
+    request<{ hits: SearchHit[] }>(
+      `/api/search?q=${encodeURIComponent(query)}&limit=${limit}&scope=${scope}`,
+    ),
   suggest: (prefix: string) =>
     request<{ suggestions: string[] }>(`/api/suggest?prefix=${encodeURIComponent(prefix)}`),
   command: (name: string) => request<Snapshot>(`/api/commands/${encodeURIComponent(name)}`),

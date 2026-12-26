@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import type { SearchScope } from "../api";
 import { useI18n } from "../i18n";
 
 interface Props {
   initial?: string;
+  scope?: SearchScope;
   onSubmit: (query: string) => void;
 }
 
-export default function SearchBox({ initial = "", onSubmit }: Props) {
+export default function SearchBox({ initial = "", scope = "all", onSubmit }: Props) {
   const { t } = useI18n();
   const [value, setValue] = useState(initial);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -49,6 +51,13 @@ export default function SearchBox({ initial = "", onSubmit }: Props) {
     return () => window.clearTimeout(timer);
   }, [value]);
 
+  const placeholder =
+    scope === "function"
+      ? t("home.placeholderFunction")
+      : scope === "command"
+        ? t("home.placeholderCommand")
+        : t("home.placeholder");
+
   const submit = (query: string) => {
     if (!query.trim()) return;
     setSuggestions([]);
@@ -65,12 +74,15 @@ export default function SearchBox({ initial = "", onSubmit }: Props) {
         ref={inputRef}
         type="search"
         value={value}
-        placeholder={t("home.placeholder")}
+        placeholder={placeholder}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") submit(value);
         }}
       />
+      <span className="kbd search-kbd" title={t("home.hint")}>
+        /
+      </span>
       {suggestions.length > 0 && (
         <div className="suggestions">
           {suggestions.map((name) => (

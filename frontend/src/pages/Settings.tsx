@@ -9,6 +9,7 @@ export default function Settings() {
   const { t, lang, setLang } = useI18n();
   const { mode, setMode } = useTheme();
   const [token, setTokenValue] = useState(getToken());
+  const [showToken, setShowToken] = useState(false);
   const [saved, setSaved] = useState(false);
   const [meta, setMeta] = useState<Meta | null>(null);
 
@@ -27,7 +28,6 @@ export default function Settings() {
 
   return (
     <div>
-      <span className="section-tag">{t("nav.settings")}</span>
       <h1>{t("settings.title")}</h1>
       <div className="settings-grid">
         <div className="settings-row">
@@ -48,15 +48,37 @@ export default function Settings() {
         </div>
 
         <div className="settings-row">
-          <label>{t("settings.token")}</label>
-          <input
-            type="text"
-            value={token}
-            placeholder={t("settings.tokenHint")}
-            onChange={(event) => setTokenValue(event.target.value)}
-          />
+          <label htmlFor="settings-token">{t("settings.token")}</label>
+          <div className="token-field">
+            <input
+              id="settings-token"
+              type={showToken ? "text" : "password"}
+              value={token}
+              placeholder={t("settings.tokenHint")}
+              autoComplete="off"
+              onChange={(event) => setTokenValue(event.target.value)}
+            />
+            <button
+              type="button"
+              className="btn token-toggle"
+              aria-label={showToken ? t("settings.hideToken") : t("settings.showToken")}
+              title={showToken ? t("settings.hideToken") : t("settings.showToken")}
+              onClick={() => setShowToken((value) => !value)}
+            >
+              {showToken ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.4 10.4 0 0 1 12 5c5 0 8.5 4.4 9.5 7-.4 1-1.3 2.4-2.6 3.6M6.3 6.6C4.5 8 3.2 10 2.5 12c1 2.6 4.5 7 9.5 7 1.4 0 2.6-.3 3.7-.8" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2.5 12C3.5 9.4 7 5 12 5s8.5 4.4 9.5 7c-1 2.6-4.5 7-9.5 7s-8.5-4.4-9.5-7z" />
+                  <circle cx="12" cy="12" r="2.5" />
+                </svg>
+              )}
+            </button>
+          </div>
           <div>
-            <button className="primary" onClick={save}>
+            <button className="primary btn-fixed" onClick={save}>
               {saved ? t("settings.saved") : t("settings.save")}
             </button>
           </div>

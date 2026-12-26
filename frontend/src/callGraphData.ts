@@ -130,3 +130,13 @@ export function buildCallGraph(analysis: SourceAnalysis): CallGraphData | null {
     labels,
   };
 }
+
+/** Selected node plus the functions that call it and the functions it calls. */
+export function callGraphNeighbors(data: CallGraphData, name: string): string[] {
+  const names = new Set<string>([name]);
+  for (const edge of data.edges) {
+    if (edge.source === name) names.add(edge.target);
+    else if (edge.target === name) names.add(edge.source);
+  }
+  return Array.from(names);
+}

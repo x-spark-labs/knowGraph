@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, DragEvent } from "react";
 import { api } from "../api";
 import type { ExportFormat, SourceAnalysis, SourceFunction } from "../api";
-import { buildCallGraph, callGraphPath } from "../callGraphData";
+import { buildCallGraph, callGraphNeighbors, callGraphPath } from "../callGraphData";
 import CallGraph from "../components/CallGraph";
 import type { CallGraphNode } from "../components/CallGraph";
 import FunctionNotes from "../components/FunctionNotes";
@@ -11,6 +11,16 @@ import { useI18n } from "../i18n";
 
 const ACCEPTED =
   ".c,.h,.cpp,.cc,.cxx,.hpp,.hh,.hxx,.ipp,.tpp,.inl,.c++,.h++";
+const ACCEPTED_SUFFIXES = ACCEPTED.split(",");
+
+function fileStem(name: string): string {
+  return name.replace(/\.[^.]+$/, "");
+}
+
+function isSourceFile(file: File): boolean {
+  const lower = file.name.toLowerCase();
+  return ACCEPTED_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -32,6 +42,8 @@ export default function ImportExport() {
   const [analysis, setAnalysis] = useState<SourceAnalysis | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [commandName, setCommandName] = useState("");
+  const [commandNameEdited, setCommandNameEdited] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [installed, setInstalled] = useState<string[]>([]);
   const [selectedCommand, setSelectedCommand] = useState("");
   const [format, setFormat] = useState<ExportFormat>("markdown");
@@ -62,6 +74,10 @@ export default function ImportExport() {
     () => (callGraph && selectedName ? callGraphPath(callGraph, selectedName) : []),
     [callGraph, selectedName],
   );
+  const selectedNeighbors = useMemo(
+    () => (callGraph && selectedName ? callGraphNeighbors(callGraph, selectedName) : []),
+    [callGraph, selectedName],
+  );
 
   const previewNodes = useMemo<CallGraphNode[]>(() => {
     if (callGraph) return callGraph.nodes;
@@ -89,13 +105,53 @@ export default function ImportExport() {
     return keys.size;
   }, [analysis, previewNodes]);
 
-  const onPickFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(event.target.files ?? []);
-    setFiles(picked);
-    setError("");
-    if (picked.length > 0) {
-      setCommandName(picked[0].name.replace(/\.[^.]+$/, ""));
+  const applyFiles = (picked: File[], append: boolean) => {
+    const supported = picked.filter(isSourceFile);
+    if (picked.length > 0 && supported.length === 0) {
+      setError(t("io.unsupportedFiles"));
+      return;
     }
+    const next = append
+      ? [
+          ...files,
+          ...supported.filter(
+            (file) => !files.some((existing) => existing.name === file.name && existing.size === file.size),
+          ),
+        ]
+      : supported;
+    setFiles(next);
+    setError("");
+    if (!commandNameEdited && next.length > 0) {
+      setCommandName(fileStem(next[0].name));
+    }
+  };
+
+  const onPickFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    applyFiles(Array.from(event.target.files ?? []), false);
+    event.target.value = "";
+  };
+
+  const onDropFiles = (event: DragEvent<HTMLLabelElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    applyFiles(Array.from(event.dataTransfer.files ?? []), true);
+  };
+
+  const removeFile = (index: number) => {
+    const next = files.filter((_, position) => position !== index);
+    setFiles(next);
+    if (next.length === 0) {
+      setCommandName("");
+      setCommandNameEdited(false);
+    } else if (!commandNameEdited) {
+      setCommandName(fileStem(next[0].name));
+    }
+  };
+
+  const clearFiles = () => {
+    setFiles([]);
+    setCommandName("");
+    setCommandNameEdited(false);
   };
 
   async function runAnalysis() {
@@ -162,7 +218,6 @@ export default function ImportExport() {
 
   return (
     <div>
-      <span className="section-tag">{t("nav.importExport")}</span>
       <h1>{t("io.title")}</h1>
       <p className="muted">{t("io.subtitle")}</p>
       {error && <div className="error-banner">{error}</div>}
@@ -171,9 +226,26 @@ export default function ImportExport() {
         <section className="panel io-card">
           <h2>{t("io.importTitle")}</h2>
           <p className="muted">{t("io.importHint")}</p>
-          <label className="io-drop">
-            <input type="file" multiple accept={ACCEPTED} onChange={onPickFiles} />
-            <span>{t("io.chooseFiles")}</span>
+          <label
+            className={`io-drop${dragging ? " is-dragging" : ""}`}
+            htmlFor="io-file-input"
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDropFiles}
+          >
+            <input
+              id="io-file-input"
+              className="io-file-input"
+              type="file"
+              multiple
+              accept={ACCEPTED}
+              onChange={onPickFiles}
+            />
+            <span className="io-drop-title">{t("io.chooseFiles")}</span>
+            <span className="muted io-drop-hint">{t("io.dropHint")}</span>
           </label>
           {files.length > 0 && (
             <div className="io-files">
@@ -181,21 +253,26 @@ export default function ImportExport() {
                 <span className="muted">
                   {t("io.filesChosen")} ({files.length})
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFiles([]);
-                    setCommandName("");
-                  }}
-                >
+                <button type="button" onClick={clearFiles}>
                   {t("io.clearFiles")}
                 </button>
               </div>
               <ul>
                 {files.map((file, index) => (
                   <li key={`${file.name}-${index}`}>
-                    <code>{file.name}</code>
-                    <span className="muted">{formatSize(file.size)}</span>
+                    <span className="io-file-name">
+                      <code>{file.name}</code>
+                      <span className="muted">{formatSize(file.size)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="io-file-remove"
+                      aria-label={`${t("io.removeFile")} ${file.name}`}
+                      title={t("io.removeFile")}
+                      onClick={() => removeFile(index)}
+                    >
+                      ×
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -208,12 +285,15 @@ export default function ImportExport() {
               type="text"
               value={commandName}
               placeholder={t("io.commandNameHint")}
-              onChange={(event) => setCommandName(event.target.value)}
+              onChange={(event) => {
+                setCommandName(event.target.value);
+                setCommandNameEdited(true);
+              }}
             />
           </div>
           <div className="io-actions">
             <button
-              className="primary"
+              className="primary btn-fixed"
               type="button"
               onClick={runAnalysis}
               disabled={files.length === 0 || busy}
@@ -277,9 +357,9 @@ export default function ImportExport() {
             </select>
           </div>
           {!analysis && <p className="muted">{t("io.needAnalysis")}</p>}
-          <div className="io-actions">
+          <div className="io-actions io-export-actions">
             <button
-              className="btn-blue"
+              className="btn-blue btn-fixed"
               type="button"
               onClick={runExport}
               disabled={!analysis || exporting}
@@ -292,7 +372,10 @@ export default function ImportExport() {
 
       <section className="panel io-preview callout-card">
         <div className="panel-head">
-          <h2>{t("io.previewTitle")}</h2>
+          <h2>
+            {t("io.previewTitle")}
+            {analysis && <span className="preview-name">{analysis.command_name}</span>}
+          </h2>
           <span className="muted section-meta">{t("io.selectHint")}</span>
         </div>
         {!analysis ? (
@@ -338,7 +421,7 @@ export default function ImportExport() {
                 <FunctionNotes
                   nodes={previewNodes}
                   selectedName={selectedName}
-                  pathNames={selectedPath}
+                  pathNames={selectedNeighbors}
                   onSelect={setSelectedName}
                   filterable
                 />

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, Cheatsheet, SearchHit } from "../api";
+import type { SearchScope } from "../api";
 import CategoryIcon from "../components/CategoryIcon";
 import CopyButton from "../components/CopyButton";
 import HighlightedCommand from "../components/HighlightedCommand";
@@ -33,6 +34,7 @@ export default function Home() {
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [sheets, setSheets] = useState<Cheatsheet[]>([]);
   const [commandCount, setCommandCount] = useState(0);
+  const [scope, setScope] = useState<SearchScope>("all");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -59,11 +61,11 @@ export default function Home() {
     setLoading(true);
     setError("");
     api
-      .search(query, 20)
+      .search(query, 20, scope)
       .then((data) => setHits(data.hits))
       .catch((err) => setError(String(err)))
       .finally(() => setLoading(false));
-  }, [query]);
+  }, [query, scope]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -95,33 +97,35 @@ export default function Home() {
     return () => document.removeEventListener("keydown", handler);
   }, [query, setParams]);
 
-  const suggestions = [1, 2, 3, 4, 5].map((index) => t(`home.suggest${index}`));
-
   return (
     <div>
       <section className="hero hero-banner">
-        <span className="hero-pill">
-          <i />
-          {t("home.pill")}
-        </span>
         <h1>
           {t("home.heroLine1")}
           <br />
           <span>{t("home.heroLine2")}</span>
         </h1>
         <p>{t("home.subtitle")}</p>
-        <div className="hero-search">
-          <SearchBox initial={query} onSubmit={(value) => setParams({ q: value })} />
-        </div>
-        <div className="suggest-chips">
-          <span className="kbd-hint">
-            {t("home.hint")} <span className="kbd">/</span>
-          </span>
-          {suggestions.map((item) => (
-            <span className="chip" key={item}>
-              {item}
-            </span>
+        <div className="search-modes" role="tablist" aria-label={t("home.searchMode")}>
+          {(["all", "function", "command"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={scope === item}
+              className={scope === item ? "active" : ""}
+              onClick={() => setScope(item)}
+            >
+              {t(`home.mode.${item}`)}
+            </button>
           ))}
+        </div>
+        <div className="hero-search">
+          <SearchBox
+            initial={query}
+            scope={scope}
+            onSubmit={(value) => setParams({ q: value })}
+          />
         </div>
       </section>
 
@@ -134,7 +138,10 @@ export default function Home() {
       {hits.length > 0 && (
         <section>
           <div className="page-head">
-            <h2>{t("home.results")}</h2>
+            <h2>
+              {t("home.results")}
+              <span className="muted"> · {t(`home.mode.${scope}`)}</span>
+            </h2>
           </div>
           <div className="result-list">
             {hits.map((hit) => (

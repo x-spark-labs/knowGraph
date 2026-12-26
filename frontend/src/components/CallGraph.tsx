@@ -537,6 +537,7 @@ export default function CallGraph({
   const tree = useMemo(() => buildTree(nodes, edges, centerLabel), [nodes, edges, centerLabel]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [collapsedForTree, setCollapsedForTree] = useState<Tree | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -552,19 +553,17 @@ export default function CallGraph({
 
   const selection = useMemo(() => {
     if (!tree || !selectedId) return null;
-    let current: TreeNode | undefined = tree.allNodes.find((node) => node.id === selectedId);
-    if (!current) return null;
-    const pathNodes = new Set<string>();
-    const pathEdges = new Set<string>();
-    let child: TreeNode | undefined;
-    while (current) {
-      pathNodes.add(current.id);
-      if (child) pathEdges.add(`${current.id}\u0000${child.id}`);
-      child = current;
-      current = current.parent ?? undefined;
+    const selectedNode = tree.allNodes.find((node) => node.id === selectedId);
+    if (!selectedNode) return null;
+    const relatedNodes = new Set<string>([selectedNode.id]);
+    if (selectedNode.parent) relatedNodes.add(selectedNode.parent.id);
+    for (const childNode of selectedNode.children) relatedNodes.add(childNode.id);
+    for (const edge of edges) {
+      if (edge.source === selectedId) relatedNodes.add(edge.target);
+      else if (edge.target === selectedId) relatedNodes.add(edge.source);
     }
-    return { pathNodes, pathEdges };
-  }, [tree, selectedId]);
+    return { relatedNodes };
+  }, [tree, selectedId, edges]);
 
   // Start with second-level branches collapsed for dense graphs so they stay
   // readable instead of being scaled down to fit. Applied during render so the
@@ -613,9 +612,14 @@ export default function CallGraph({
     const centerY = (bounds.minY + bounds.maxY) / 2;
     const width = Math.max(1, bounds.maxX - bounds.minX);
     const height = Math.max(1, bounds.maxY - bounds.minY);
-    const fit = Math.min((el.clientWidth - 32) / width, (VIEWPORT_HEIGHT - 32) / height);
+    const viewportHeight = el.clientHeight || VIEWPORT_HEIGHT;
+    const fit = Math.min((el.clientWidth - 32) / width, (viewportHeight - 32) / height);
     const k = Math.min(1, Math.max(MIN_ZOOM, fit));
-    setTransform({ x: el.clientWidth / 2 - centerX * k, y: VIEWPORT_HEIGHT / 2 - centerY * k, k });
+    setTransform({
+      x: el.clientWidth / 2 - centerX * k,
+      y: viewportHeight / 2 - centerY * k,
+      k,
+    });
   };
 
   useEffect(() => {
@@ -625,6 +629,31 @@ export default function CallGraph({
     // Only re-center when the graph data changes, not when branches collapse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree]);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => centerRoot());
+    return () => window.cancelAnimationFrame(frame);
+    // Re-fit when the expanded overlay changes the viewport size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.removeEventListener("keydown", handler);
+    };
+  }, [expanded]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -667,7 +696,7 @@ export default function CallGraph({
   const zoomCenter = (factor: number) => {
     const el = viewportRef.current;
     if (!el) return;
-    zoomAt(factor, el.clientWidth / 2, VIEWPORT_HEIGHT / 2);
+    zoomAt(factor, el.clientWidth / 2, (el.clientHeight || VIEWPORT_HEIGHT) / 2);
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -737,10 +766,12 @@ export default function CallGraph({
     setCollapsed(next);
   };
 
+  const viewportWidth = viewportRef.current?.clientWidth ?? 1200;
+  const viewportHeight = viewportRef.current?.clientHeight ?? VIEWPORT_HEIGHT;
   const cullMinX = -transform.x / transform.k - 200;
-  const cullMaxX = (viewportRef.current?.clientWidth ?? 1200) / transform.k + 200;
+  const cullMaxX = viewportWidth / transform.k + 200;
   const cullMinY = -transform.y / transform.k - 200;
-  const cullMaxY = (VIEWPORT_HEIGHT - transform.y) / transform.k + 200;
+  const cullMaxY = (viewportHeight - transform.y) / transform.k + 200;
   const inView = (node: TreeNode) =>
     node.x + node.w >= cullMinX &&
     node.x - node.w <= cullMaxX &&
@@ -748,7 +779,7 @@ export default function CallGraph({
     node.y - node.h <= cullMaxY;
 
   return (
-    <div className="mindmap">
+    <div className={`mindmap${expanded ? " is-expanded" : ""}`}>
       <div className="mindmap-toolbar">
         <button
           type="button"
@@ -775,13 +806,16 @@ export default function CallGraph({
         <button type="button" onClick={collapseBranches}>
           {t("detail.graphCollapseAll")}
         </button>
+        <button type="button" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? t("detail.graphCollapseView") : t("detail.graphExpandView")}
+        </button>
         <span className="mindmap-zoom">{Math.round(transform.k * 100)}%</span>
         <span className="mindmap-hint">{t("detail.graphHint")}</span>
       </div>
       <div
         ref={viewportRef}
         className="mindmap-viewport"
-        style={{ height: VIEWPORT_HEIGHT }}
+        style={expanded ? undefined : { height: VIEWPORT_HEIGHT }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -793,7 +827,7 @@ export default function CallGraph({
           onSelect(null);
         }}
       >
-        <svg width="100%" height={VIEWPORT_HEIGHT} role="img" aria-label="call graph">
+        <svg width="100%" height="100%" role="img" aria-label="call graph">
           <defs>
             {MINDMAP_BRANCH_COLORS.map((color, index) => (
               <marker
@@ -827,7 +861,7 @@ export default function CallGraph({
             {layout.routes.map((route) => {
               if (!inView(route.source) && !inView(route.target)) return null;
               const onPath = selection
-                ? selection.pathNodes.has(route.source.id) && selection.pathNodes.has(route.target.id)
+                ? route.source.id === selectedId || route.target.id === selectedId
                 : false;
               const dimmed = selection ? !onPath : false;
               return (
@@ -854,7 +888,7 @@ export default function CallGraph({
             {layout.edges.map((edge) => {
               if (!inView(edge.parent) && !inView(edge.child)) return null;
               const onPath = selection
-                ? selection.pathEdges.has(`${edge.parent.id}\u0000${edge.child.id}`)
+                ? edge.parent.id === selectedId || edge.child.id === selectedId
                 : false;
               const dimmed = selection ? !onPath : false;
               return (
@@ -879,7 +913,7 @@ export default function CallGraph({
               const branch = mindmapBranchColor(node.branch);
               const hasChildren = node.children.length > 0;
               const isCollapsed = collapsed.has(node.id);
-              const onPath = selection?.pathNodes.has(node.id) ?? false;
+              const onPath = selection?.relatedNodes.has(node.id) ?? false;
               const isSelected = selection !== null && selectedId === node.id;
               const dimmed = selection !== null && !onPath;
               const badgeX = node.x + node.w / 2 + 12;
