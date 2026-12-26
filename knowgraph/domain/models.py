@@ -77,6 +77,16 @@ class CommandAnalysisResult(BaseModel):
 SNAPSHOT_SCHEMA_VERSION = 1
 
 
+class ExampleDetail(BaseModel):
+    """One tldr example: the raw prototype, its purpose and a concrete command."""
+
+    template: str = ""
+    template_zh: str = ""
+    description: str = ""
+    description_zh: str = ""
+    command: str = ""
+
+
 class CommandSnapshot(BaseModel):
     """Versioned knowledge-pack snapshot for one command.
 
@@ -92,6 +102,7 @@ class CommandSnapshot(BaseModel):
     usage: str = ""
     parameters: List[Parameter] = Field(default_factory=list)
     examples: List[str] = Field(default_factory=list)
+    example_details: List[ExampleDetail] = Field(default_factory=list)
     category: str = "Uncategorized"
     family: str = "GNU"
     source_url: str = ""

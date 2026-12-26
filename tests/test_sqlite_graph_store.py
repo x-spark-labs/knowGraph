@@ -30,3 +30,32 @@ def test_unknown_node_returns_empty_result(tmp_path: Path):
     result = store.neighborhood("does-not-exist", depth=2)
     assert result.nodes == []
     assert result.edges == []
+
+
+def test_source_analysis_becomes_function_nodes(tmp_path: Path):
+    from knowgraph.domain.models import CommandSnapshot, SourceCommandAnalysis, SourceFunction
+
+    analysis = SourceCommandAnalysis(
+        command_name="sample",
+        file_path="sample.c",
+        primary_functions=[SourceFunction(name="main", line_number=1, file_path="sample.c")],
+        secondary_functions=[SourceFunction(name="helper", line_number=10, file_path="sample.c")],
+        call_chain={"main": ["helper"], "helper": []},
+    )
+    snapshot = CommandSnapshot(
+        name="sample",
+        category="Text Processing",
+        family="GNU",
+        source_analysis=analysis,
+    )
+    store = SQLiteGraphStore(str(tmp_path / "graph.db"))
+    store.rebuild([snapshot])
+
+    result = store.neighborhood("sample", depth=2, edge_types=["implemented_in", "calls"])
+    ids = {node.id for node in result.nodes}
+    assert {"function:sample:main", "function:sample:helper"} <= ids
+    edges = {(edge.source, edge.target, edge.kind) for edge in result.edges}
+    assert ("sample", "function:sample:main", "implemented_in") in edges
+    assert ("function:sample:main", "function:sample:helper", "calls") in edges
+    assert all(node.kind != "family" for node in result.nodes)
+    assert all(node.label for node in result.nodes)

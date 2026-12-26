@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from build.realize_examples import realize_example
 from build.relations_rules import (
     ALTERNATIVE_PAIRS,
     COMPLEMENTARY_PAIRS,
@@ -24,12 +25,14 @@ from build.relations_rules import (
     SIMILARITY_THRESHOLD,
     STOPWORDS,
 )
-from knowgraph.domain.models import CommandSnapshot
+from knowgraph.domain.models import CommandSnapshot, ExampleDetail
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parent / "manifest.yaml"
 DEFAULT_CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
 DEFAULT_CHEATSHEETS_DIR = Path(__file__).resolve().parent / "cheatsheets"
 DEFAULT_ZH_DESCRIPTIONS = Path(__file__).resolve().parent / "zh_descriptions.yaml"
+DEFAULT_USAGE = Path(__file__).resolve().parent / "usage.yaml"
+DEFAULT_EXAMPLE_ZH = Path(__file__).resolve().parent / "example_descriptions_zh.yaml"
 DEFAULT_OUT_ROOT = Path(__file__).resolve().parents[1] / "dist"
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -39,20 +42,35 @@ def load_manifest(path: str | Path = DEFAULT_MANIFEST) -> dict:
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def _clean_example_description(text: str) -> str:
+    return text.strip().rstrip(":：").strip()
+
+
 def extract_tldr(text: str) -> dict:
-    """Extract name, description and example commands from a tldr page."""
+    """Extract name, description and example prototypes/descriptions from a tldr page."""
     name = ""
     description_parts: list[str] = []
-    examples: list[str] = []
+    example_items: list[dict] = []
+    pending = ""
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if line.startswith("# ") and not name:
             name = line[2:].strip()
         elif line.startswith(">"):
             description_parts.append(line[1:].strip())
+        elif line.startswith("- "):
+            pending = _clean_example_description(line[2:])
         elif line.startswith("`") and line.endswith("`") and len(line) > 2:
-            examples.append(line.strip("`").strip())
-    return {"name": name, "description": " ".join(part for part in description_parts if part), "examples": examples}
+            example_items.append(
+                {"command": line.strip("`").strip(), "description": pending}
+            )
+            pending = ""
+    return {
+        "name": name,
+        "description": " ".join(part for part in description_parts if part),
+        "examples": [item["command"] for item in example_items],
+        "example_items": example_items,
+    }
 
 
 def _first_sentence(text: str) -> str:
@@ -104,8 +122,30 @@ def load_zh_descriptions(path: str | Path = DEFAULT_ZH_DESCRIPTIONS) -> dict:
     return {str(name): str(text) for name, text in data.items()}
 
 
+def load_usage(path: str | Path = DEFAULT_USAGE) -> dict:
+    """Load the curated SYNOPSIS fallback table (usage.yaml)."""
+    source = Path(path)
+    if not source.exists():
+        return {}
+    data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+    return {str(name): str(text) for name, text in data.items()}
+
+
+def load_example_descriptions_zh(path: str | Path = DEFAULT_EXAMPLE_ZH) -> dict:
+    """Load Chinese translations for tldr example descriptions."""
+    source = Path(path)
+    if not source.exists():
+        return {}
+    data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+    return {str(original): str(text) for original, text in data.items()}
+
+
 def build_snapshots(
-    manifest: dict, corpus_dir: str | Path, zh_descriptions: dict | None = None
+    manifest: dict,
+    corpus_dir: str | Path,
+    zh_descriptions: dict | None = None,
+    usage_overrides: dict | None = None,
+    example_descriptions_zh: dict | None = None,
 ) -> list[CommandSnapshot]:
     corpus_dir = Path(corpus_dir)
     index = manifest_index(manifest)
@@ -113,6 +153,12 @@ def build_snapshots(
     license_name = manifest["tldr"]["license"]
     family = manifest.get("family", "GNU")
     zh_fallback = zh_descriptions or {}
+    usage_fallback = usage_overrides or {}
+    example_zh_fallback = (
+        example_descriptions_zh
+        if example_descriptions_zh is not None
+        else load_example_descriptions_zh()
+    )
     snapshots: list[CommandSnapshot] = []
 
     for command in sorted(index):
@@ -123,9 +169,31 @@ def build_snapshots(
         description = page["description"]
         description_zh = ""
         zh_path = corpus_dir / command / "zh.md"
+        zh_items: list[dict] = []
         if zh_path.exists():
-            description_zh = extract_tldr(zh_path.read_text(encoding="utf-8"))["description"]
+            zh_page = extract_tldr(zh_path.read_text(encoding="utf-8"))
+            description_zh = zh_page["description"]
+            zh_items = zh_page["example_items"]
         description_zh = description_zh or zh_fallback.get(command, "")
+
+        example_details: list[ExampleDetail] = []
+        seen_examples: set[str] = set()
+        for position, item in enumerate(page["example_items"]):
+            realized = realize_example(item["command"])
+            if not realized or realized in seen_examples:
+                continue
+            seen_examples.add(realized)
+            zh_item = zh_items[position] if position < len(zh_items) else {}
+            example_details.append(
+                ExampleDetail(
+                    template=item["command"],
+                    template_zh=zh_item.get("command", ""),
+                    description=item.get("description", ""),
+                    description_zh=zh_item.get("description", "")
+                    or example_zh_fallback.get(item.get("description", ""), ""),
+                    command=realized,
+                )
+            )
 
         snapshots.append(
             CommandSnapshot(
@@ -133,9 +201,10 @@ def build_snapshots(
                 summary=_first_sentence(description),
                 description=description,
                 description_zh=description_zh,
-                usage="",
+                usage=usage_fallback.get(command, ""),
                 parameters=[],
-                examples=page["examples"],
+                examples=[detail.command for detail in example_details],
+                example_details=example_details,
                 category=index[command]["category"],
                 family=family,
                 source_url=f"{repo}/blob/main/pages/common/{command}.md",
@@ -258,10 +327,20 @@ def build_pack(
     out_dir: str | Path | None = None,
     cheatsheets_dir: str | Path | None = None,
     zh_descriptions: dict | None = None,
+    usage_overrides: dict | None = None,
+    example_descriptions_zh: dict | None = None,
 ) -> dict:
     if zh_descriptions is None:
         zh_descriptions = load_zh_descriptions()
-    snapshots = build_snapshots(manifest, corpus_dir, zh_descriptions)
+    if usage_overrides is None:
+        usage_overrides = load_usage()
+    snapshots = build_snapshots(
+        manifest,
+        corpus_dir,
+        zh_descriptions,
+        usage_overrides,
+        example_descriptions_zh,
+    )
     relations = infer_relations(snapshots)
     for snapshot in snapshots:
         snapshot.relations = relations.get(snapshot.name, {})

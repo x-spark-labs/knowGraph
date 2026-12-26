@@ -51,7 +51,7 @@ PAGES = {
     "find": ("Search for files in a directory hierarchy.", ["find . -name '*.txt'"]),
     "xargs": ("Execute arguments as a command.", ["xargs rm"]),
     "diff": ("Compare files line by line.", ["diff a b"]),
-    "cmp": ("Compare two files byte by byte.", ["cmp a b"]),
+    "cmp": ("Compare two files byte by byte.", ["cmp {{path/to/file1}} {{path/to/file2}}"]),
     "toola": ("Manage widgets in a deterministic way.", ["toola run"]),
     "toolb": ("Manage widgets in a deterministic way.", ["toolb run"]),
 }
@@ -127,6 +127,11 @@ def test_build_pack_is_deterministic_and_infers_relations(tmp_path: Path):
     assert by_name["grep"].family == "GNU"
     assert by_name["grep"].category == "Text Processing"
     assert by_name["grep"].examples == ["grep pattern file"]
+    assert by_name["cmp"].examples == ["cmp file1.txt file2.txt"]
+    cmp_detail = by_name["cmp"].example_details[0]
+    assert cmp_detail.template == "cmp {{path/to/file1}} {{path/to/file2}}"
+    assert cmp_detail.command == "cmp file1.txt file2.txt"
+    assert cmp_detail.description == "Example"
     assert by_name["ls"].license == "CC-BY-4.0"
     assert pack.meta["pack_version"] == "test.1"
     assert [sheet["slug"] for sheet in pack.cheatsheets] == ["logs"]
@@ -237,3 +242,41 @@ def test_repository_manifest_is_large_and_complete():
     assert len(commands) == len(set(commands))
     for expected in ("coreutils", "util-linux", "grep", "sed", "gawk", "findutils", "diffutils"):
         assert expected in manifest["packages"]
+
+
+def test_curated_usage_fills_synopsis(tmp_path: Path):
+    manifest, corpus_dir = prepare_corpus(tmp_path)
+    built = build_pack(manifest, corpus_dir, tmp_path / "pack-usage")
+    by_name = {snapshot.name: snapshot for snapshot in read_pack(built["pack_dir"]).snapshots}
+
+    assert by_name["grep"].usage == "grep [OPTIONS] PATTERN [FILE...]"
+    assert by_name["cmp"].usage == "cmp [OPTION]... FILE1 [FILE2 [SKIP1 [SKIP2]]]"
+    assert by_name["ls"].usage == "ls [OPTION]... [FILE]..."
+    assert by_name["toola"].usage == ""
+
+
+def test_extract_tldr_keeps_example_purpose():
+    from build.build_pack import extract_tldr
+
+    page = extract_tldr(
+        "# cmp\n\n> Compare two files.\n\n"
+        "- Output char and line number of the first difference:\n\n"
+        "`cmp {{path/to/file1}} {{path/to/file2}}`\n"
+    )
+    assert page["example_items"] == [
+        {
+            "command": "cmp {{path/to/file1}} {{path/to/file2}}",
+            "description": "Output char and line number of the first difference",
+        }
+    ]
+
+
+def test_example_description_translation_fallback():
+    from build.build_pack import load_example_descriptions_zh
+
+    mapping = load_example_descriptions_zh()
+    assert (
+        mapping["Output the byte numbers and values of every difference"]
+        == "输出每个差异的字节位置和值"
+    )
+    assert len(mapping) >= 250

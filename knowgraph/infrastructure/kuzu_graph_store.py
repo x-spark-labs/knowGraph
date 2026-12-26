@@ -34,6 +34,7 @@ REL_TABLES = {
     "predefined": "PREDEFINED",
     "belongs_to": "BELONGS_TO",
     "implemented_in": "IMPLEMENTED_IN",
+    "calls": "CALLS",
 }
 
 _NODE_TABLE = (

@@ -71,3 +71,14 @@ def test_search_includes_local_overlay(tmp_path: Path):
     index = SQLiteSearchIndex(str(knowledge_path), str(local_path))
     hits = index.search("brand new")
     assert [hit.name for hit in hits] == ["mytool"]
+
+
+def test_search_scopes_filter_by_command_or_function(tmp_path: Path):
+    index = build_index(tmp_path)
+    assert [hit.name for hit in index.search("rep", 20, "command")] == ["grep"]
+    assert index.search("search", 20, "command") == []
+    assert [hit.name for hit in index.search("matching lines", 20, "function")] == ["grep"]
+    function_hits = index.search("描述", 20, "function")
+    assert {hit.name for hit in function_hits} == {"grep", "ls"}
+    fallback_hits = index.search("描述", 20, "all")
+    assert {"grep", "ls"} <= {hit.name for hit in fallback_hits}

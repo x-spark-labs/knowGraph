@@ -205,8 +205,12 @@ def create_app(
         return sheet
 
     @router.get("/search")
-    def search(q: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=50)) -> dict:
-        hits = search_index.search(q, limit)
+    def search(
+        q: str = Query(min_length=1),
+        limit: int = Query(default=10, ge=1, le=50),
+        scope: str = Query(default="all", pattern="^(all|function|command)$"),
+    ) -> dict:
+        hits = search_index.search(q, limit, scope)
         return {
             "query": q,
             "hits": [
